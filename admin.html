@@ -4,8 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EZ LUX - Admin</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<title>EZ LUX ACCESSORIES - Admin</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101114;color:white;font-family:Arial}
@@ -19,63 +18,104 @@ button:disabled{opacity:.5}
 .danger{background:#a83c3c;color:white}
 .field{border:1px solid #444;padding:12px;border-radius:9px;margin:12px 0}
 .hidden{display:none}
-small{color:#bbb}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
 a{color:#d8bd83}
+label{display:block;margin-top:8px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>EZ LUX ACCESSORIES</h1>
-<button style="width:auto" id="logout">Salir</button>
+<button style="width:auto" id="logout">Logout</button>
 </header>
+
 <main>
 <section id="login" class="panel">
-<h2>Acceso administrador</h2>
-<input id="email" type="email" placeholder="Correo electrónico">
-<input id="password" type="password" placeholder="Contraseña">
-<button id="loginButton">Entrar</button>
-<p id="loginMessage"></p>
+<h2>Administrator Login</h2>
+<input id="email" type="email" placeholder="Administrator email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginButton" type="button">Login</button>
+<p id="loginMessage">Connecting...</p>
 </section>
 
 <section id="dashboard" class="hidden">
-<div class="panel">
-<h2>Editar formulario</h2>
-<label>Título del formulario</label>
-<input id="formTitle" placeholder="Título">
 
-<h3>Campos del formulario</h3>
+<div class="panel">
+<h2>Edit Customer Form</h2>
+<label>Form title</label>
+<input id="formTitle" placeholder="Form title">
+
+<h3>Form fields</h3>
 <div id="fields"></div>
-<button id="addField">+ Agregar campo</button>
-<button id="saveForm">Guardar formulario</button>
+<button id="addField">+ Add field</button>
+<button id="saveForm">Save form</button>
 <p id="formMessage"></p>
 </div>
 
 <div class="panel">
-<h2>Enlace para clientes</h2>
-<p>Este es el enlace que puedes compartir:</p>
-<a id="publicLink" href="/" target="_blank">Abrir formulario público</a>
-<button id="copyLink">Copiar enlace</button>
+<h2>Customer Form Link</h2>
+<p>Share this link with your customers:</p>
+<a id="publicLink" href="/" target="_blank">Open customer form</a>
+<button id="copyLink">Copy link</button>
 </div>
 
 <div class="panel">
-<h2>Solicitudes de clientes</h2>
-<button id="refresh">Actualizar solicitudes</button>
+<h2>Customer Requests</h2>
+<button id="refresh">Refresh requests</button>
 <div id="customers"></div>
 </div>
+
 </section>
 </main>
 
 <script>
-const URL="https://omjqzrwglrghuuvijoab.supabase.co";
-const KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
-const ADMIN="jesusmanuelrondonramirez22@gmail.com";
-const db=window.supabase.createClient(URL,KEY);
+"use strict";
 
+const SUPABASE_URL="https://omjqzrwglrghuuvijoab.supabase.co";
+const SUPABASE_KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
+const ADMIN_EMAIL="jesusmanuelrondonramirez22@gmail.com";
+
+let db=null;
 let sections=[{title:"Customer Information",fields:[]}];
 
 const $=id=>document.getElementById(id);
 const message=(id,text)=>$(id).textContent=text;
+
+function loadScript(url){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src=url;
+  script.onload=resolve;
+  script.onerror=()=>reject(new Error("Could not load connection library."));
+  document.head.appendChild(script);
+ });
+}
+
+async function initialize(){
+ if(!window.supabase?.createClient){
+  try{
+   await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+  }catch(error){
+   await loadScript("https://unpkg.com/@supabase/supabase-js@2");
+  }
+ }
+
+ if(!window.supabase?.createClient){
+  throw new Error("Supabase library unavailable.");
+ }
+
+ db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
+  auth:{
+   persistSession:true,
+   autoRefreshToken:true,
+   detectSessionInUrl:true
+  }
+ });
+
+ message("loginMessage","Connection ready. Enter your account.");
+ await checkSession();
+}
 
 function newId(){
  return "field_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
@@ -83,49 +123,71 @@ function newId(){
 
 async function login(){
  const button=$("loginButton");
+
+ if(!db){
+  message("loginMessage","Connection is not ready. Reload the page.");
+  return;
+ }
+
  button.disabled=true;
- message("loginMessage","Iniciando sesión...");
+ message("loginMessage","Signing in...");
 
  try{
-  const {data,error}=await db.auth.signInWithPassword({
-   email:$("email").value.trim(),
-   password:$("password").value
-  });
-  if(error)throw error;
-  if(data.user.email.toLowerCase()!==ADMIN){
-   await db.auth.signOut();
-   throw new Error("Este correo no tiene acceso de administrador.");
+  const email=$("email").value.trim().toLowerCase();
+  const password=$("password").value;
+
+  if(!email||!password){
+   throw new Error("Enter your email and password.");
   }
+
+  const {data,error}=await db.auth.signInWithPassword({
+   email:email,
+   password:password
+  });
+
+  if(error)throw error;
+
+  if(data.user.email.toLowerCase()!==ADMIN_EMAIL){
+   await db.auth.signOut();
+   throw new Error("This account is not authorized.");
+  }
+
   await showDashboard();
- }catch(e){
-  message("loginMessage",e.message);
+
+ }catch(error){
+  message("loginMessage","Login error: "+error.message);
  }finally{
   button.disabled=false;
+ }
+}
+
+async function checkSession(){
+ try{
+  const {data,error}=await db.auth.getSession();
+  if(error)throw error;
+
+  if(data.session?.user?.email?.toLowerCase()===ADMIN_EMAIL){
+   await showDashboard();
+  }
+ }catch(error){
+  message("loginMessage","Session error: "+error.message);
  }
 }
 
 async function showDashboard(){
  $("login").classList.add("hidden");
  $("dashboard").classList.remove("hidden");
- $("publicLink").href=location.origin+"/";
- $("publicLink").textContent=location.origin+"/";
+
+ const link=location.origin+"/";
+ $("publicLink").href=link;
+ $("publicLink").textContent=link;
+
  await loadForm();
  await loadCustomers();
 }
 
-async function checkSession(){
- try{
-  const {data}=await db.auth.getSession();
-  if(data.session?.user?.email?.toLowerCase()===ADMIN){
-   await showDashboard();
-  }
- }catch(e){
-  message("loginMessage",e.message);
- }
-}
-
 async function logout(){
- await db.auth.signOut();
+ if(db)await db.auth.signOut();
  location.reload();
 }
 
@@ -145,32 +207,34 @@ function renderFields(){
  const container=$("fields");
  container.replaceChildren();
 
- sections.forEach((section,index)=>{
+ sections.forEach((section,sectionIndex)=>{
   section.fields.forEach((field,fieldIndex)=>{
    const box=document.createElement("div");
    box.className="field";
 
    const label=document.createElement("label");
-   label.textContent="Nombre del campo";
+   label.textContent="Field name";
+
    const name=document.createElement("input");
    name.value=field.label||"";
-   name.placeholder="Ejemplo: WhatsApp";
+   name.placeholder="Example: WhatsApp";
    name.addEventListener("input",()=>field.label=name.value);
    box.append(label,name);
 
    const typeLabel=document.createElement("label");
-   typeLabel.textContent="Tipo de campo";
+   typeLabel.textContent="Field type";
+
    const type=document.createElement("select");
 
    [
-    ["text","Texto"],
-    ["email","Correo"],
-    ["tel","Teléfono / WhatsApp"],
-    ["number","Número"],
-    ["date","Fecha"],
-    ["textarea","Texto largo"],
-    ["select","Lista de opciones"],
-    ["checkbox","Casilla"]
+    ["text","Text"],
+    ["email","Email"],
+    ["tel","Phone / WhatsApp"],
+    ["number","Number"],
+    ["date","Date"],
+    ["textarea","Long text"],
+    ["select","Options list"],
+    ["checkbox","Checkbox"]
    ].forEach(([value,text])=>{
     const option=document.createElement("option");
     option.value=value;
@@ -186,14 +250,14 @@ function renderFields(){
    box.append(typeLabel,type);
 
    const placeholder=document.createElement("input");
-   placeholder.placeholder="Texto de ayuda (opcional)";
+   placeholder.placeholder="Help text (optional)";
    placeholder.value=field.placeholder||"";
    placeholder.addEventListener("input",()=>field.placeholder=placeholder.value);
    box.appendChild(placeholder);
 
    if(field.type==="select"){
     const options=document.createElement("input");
-    options.placeholder="Opciones separadas por comas";
+    options.placeholder="Options separated by commas";
     options.value=field.options||"";
     options.addEventListener("input",()=>field.options=options.value);
     box.appendChild(options);
@@ -205,81 +269,96 @@ function renderFields(){
    required.style.width="auto";
    required.checked=!!field.required;
    required.addEventListener("change",()=>field.required=required.checked);
-   requiredLabel.append(required," Campo obligatorio");
+   requiredLabel.append(required," Required field");
    box.appendChild(requiredLabel);
 
    const remove=document.createElement("button");
    remove.className="danger";
-   remove.textContent="Eliminar campo";
+   remove.textContent="Delete field";
    remove.addEventListener("click",()=>{
     section.fields.splice(fieldIndex,1);
     renderFields();
    });
    box.appendChild(remove);
+
    container.appendChild(box);
   });
  });
 }
 
 async function loadForm(){
- message("formMessage","Cargando formulario...");
+ message("formMessage","Loading form...");
+
  try{
   const {data,error}=await db.from("form_builder")
-   .select("title,sections").eq("id",1).maybeSingle();
+   .select("title,sections")
+   .eq("id",1)
+   .maybeSingle();
+
   if(error)throw error;
 
   if(data){
    $("formTitle").value=data.title||"EZ LUX ACCESSORIES";
    sections=Array.isArray(data.sections)?data.sections:[];
-   if(!sections.length)sections=[{title:"Customer Information",fields:[]}];
+   if(!sections.length){
+    sections=[{title:"Customer Information",fields:[]}];
+   }
   }else{
    $("formTitle").value="EZ LUX ACCESSORIES";
+   sections=[{title:"Customer Information",fields:[]}];
   }
+
   renderFields();
-  message("formMessage","Formulario cargado.");
- }catch(e){
-  message("formMessage","Error al cargar: "+e.message);
+  message("formMessage","Form loaded.");
+
+ }catch(error){
+  message("formMessage","Loading error: "+error.message);
  }
 }
 
 async function saveForm(){
  const button=$("saveForm");
  button.disabled=true;
- message("formMessage","Guardando...");
+ message("formMessage","Saving...");
 
  try{
   const {data:userData,error:userError}=await db.auth.getUser();
   if(userError)throw userError;
-  if(userData.user?.email?.toLowerCase()!==ADMIN){
-   throw new Error("Debes iniciar sesión como administrador.");
+
+  if(userData.user?.email?.toLowerCase()!==ADMIN_EMAIL){
+   throw new Error("Administrator login required.");
   }
 
   const title=$("formTitle").value.trim();
-  if(!title)throw new Error("Escribe el título del formulario.");
+  if(!title)throw new Error("Enter a form title.");
 
-  if(!sections.some(s=>s.fields?.length)){
-   throw new Error("Agrega por lo menos un campo.");
+  if(!sections.some(section=>section.fields?.length)){
+   throw new Error("Add at least one field.");
   }
 
   for(const section of sections){
    for(const field of section.fields){
-    if(!field.label.trim())throw new Error("Todos los campos necesitan un nombre.");
+    if(!field.label?.trim()){
+     throw new Error("Every field needs a name.");
+    }
     if(field.type==="select"&&!field.options?.trim()){
-     throw new Error("Agrega las opciones de cada lista.");
+     throw new Error("Enter the options for each list.");
     }
    }
   }
 
   const {error}=await db.from("form_builder").upsert({
    id:1,
-   title,
-   sections
+   title:title,
+   sections:sections
   },{onConflict:"id"});
 
   if(error)throw error;
-  message("formMessage","¡Formulario guardado correctamente!");
- }catch(e){
-  message("formMessage","No se pudo guardar: "+e.message);
+
+  message("formMessage","Form saved successfully!");
+
+ }catch(error){
+  message("formMessage","Could not save: "+error.message);
  }finally{
   button.disabled=false;
  }
@@ -287,7 +366,7 @@ async function saveForm(){
 
 async function loadCustomers(){
  const container=$("customers");
- container.textContent="Cargando solicitudes...";
+ container.textContent="Loading requests...";
 
  try{
   const {data,error}=await db.from("form_submissions")
@@ -295,10 +374,11 @@ async function loadCustomers(){
    .order("created_at",{ascending:false});
 
   if(error)throw error;
+
   container.replaceChildren();
 
   if(!data?.length){
-   container.textContent="Todavía no hay solicitudes.";
+   container.textContent="No customer requests yet.";
    return;
   }
 
@@ -315,31 +395,42 @@ async function loadCustomers(){
    box.appendChild(details);
 
    const status=document.createElement("p");
-   status.textContent="Estado: "+(customer.payment_status||"Pendiente");
+   status.textContent="Status: "+(customer.payment_status||"Pending");
    box.appendChild(status);
 
    container.appendChild(box);
   });
- }catch(e){
-  container.textContent="Error al cargar solicitudes: "+e.message;
+
+ }catch(error){
+  container.textContent="Request loading error: "+error.message;
  }
 }
 
 $("loginButton").addEventListener("click",login);
+$("password").addEventListener("keydown",event=>{
+ if(event.key==="Enter")login();
+});
+$("email").addEventListener("keydown",event=>{
+ if(event.key==="Enter")login();
+});
 $("logout").addEventListener("click",logout);
 $("addField").addEventListener("click",()=>addField());
 $("saveForm").addEventListener("click",saveForm);
 $("refresh").addEventListener("click",loadCustomers);
+
 $("copyLink").addEventListener("click",async()=>{
+ const link=location.origin+"/";
  try{
-  await navigator.clipboard.writeText(location.origin+"/");
-  alert("Enlace copiado.");
- }catch(e){
-  alert("Copia este enlace: "+location.origin+"/");
+  await navigator.clipboard.writeText(link);
+  alert("Link copied.");
+ }catch(error){
+  alert("Copy this link: "+link);
  }
 });
 
-checkSession();
+initialize().catch(error=>{
+ message("loginMessage","Connection error: "+error.message);
+});
 </script>
 </body>
 </html>
