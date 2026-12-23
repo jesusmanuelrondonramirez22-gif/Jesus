@@ -1,234 +1,201 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EZ LUX - Admin</title>
+<title>EZ LUX ACCESSORIES — Admin</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#080b12;color:#f5f5f5;font-family:Arial,sans-serif;padding:20px}
-main{max-width:850px;margin:auto}
-h1,h2{color:#d8b45b}
-.card,.section{background:#141b27;border:1px solid #344052;border-radius:12px;padding:18px;margin:15px 0}
-input,select,textarea{width:100%;padding:12px;margin:7px 0 14px;background:#080d16;color:white;border:1px solid #46536a;border-radius:7px}
-button{padding:12px 16px;border:0;border-radius:7px;background:#c6a34e;color:#111;font-weight:bold;margin:5px;cursor:pointer}
-.secondary{background:#344052;color:white}
-.danger{background:#a83c3c;color:white}
-.field{border:1px solid #46536a;padding:12px;border-radius:8px;margin:12px 0}
-.hidden{display:none}
-small{color:#b9c0cc}
+*{box-sizing:border-box}body{margin:0;background:#0c0c0e;color:#eee;font-family:Arial,sans-serif}
+header{padding:20px;background:#17171b;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px;color:#d8bd83;margin:0}main{max-width:1100px;margin:25px auto;padding:15px}
+.panel{background:#17171b;border:1px solid #333;border-radius:12px;padding:20px;margin-bottom:20px}
+input,textarea,select,button{font:inherit;border-radius:7px;padding:12px;width:100%;margin:7px 0}
+input,textarea,select{background:#101014;border:1px solid #444;color:white}
+button{background:#c9aa70;color:#111;border:0;font-weight:bold;cursor:pointer}
+.secondary{background:#333;color:white}.hidden{display:none}
+.msg{color:#e4c98f;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:11px;border-bottom:1px solid #333;text-align:left}
+.tablewrap{overflow:auto}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{width:auto}
+small{color:#aaa}
 </style>
 </head>
 <body>
+<header>
+<h1>EZ LUX ACCESSORIES — ADMIN</h1>
+<button class="secondary" id="logout" style="display:none;width:auto">Sign out</button>
+</header>
 <main>
-<h1>EZ LUX ACCESSORIES</h1>
-<div id="login" class="card">
+<section id="login" class="panel">
 <h2>Administrator Login</h2>
-<label>Email</label>
-<input id="email" type="email" placeholder="Administrator email">
-<label>Password</label>
+<input id="email" type="email" placeholder="Email address">
 <input id="password" type="password" placeholder="Password">
-<button onclick="login()">Sign In</button>
-<p id="loginMessage"></p>
+<button id="loginBtn">Sign in</button>
+<p id="loginMsg" class="msg"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="tabs">
+<button data-tab="orders">Customer Orders</button>
+<button data-tab="builder">Form Builder</button>
 </div>
 
-<div id="dashboard" class="hidden">
-<div class="card">
-<h2>Form Builder</h2>
-<p>Create and customize the sections and fields your customers will see.</p>
-<button onclick="addSection()">+ Add Section</button>
-<button onclick="saveForm()">Save Form</button>
-<p id="saveMessage"></p>
-<div id="sections"></div>
-<button onclick="saveForm()">Save Form</button>
+<div id="orders" class="panel">
+<h2>Customer Orders</h2>
+<button id="refreshOrders">Refresh Orders</button>
+<p id="ordersMsg" class="msg"></p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Customer</th><th>Details</th><th>Date</th><th>Payment</th><th>Update</th></tr></thead>
+<tbody id="ordersBody"></tbody>
+</table>
+</div>
 </div>
 
-<div class="card">
-<h2>Customer Submissions</h2>
-<div id="submissions">Loading...</div>
+<div id="builder" class="panel hidden">
+<h2>Customer Form Builder</h2>
+<p>Edit the form sections below. Keep the content as valid JSON.</p>
+<textarea id="sections" rows="18" spellcheck="false"></textarea>
+<button id="saveForm">Save Form</button>
+<p id="formMsg" class="msg"></p>
 </div>
-<button class="secondary" onclick="logout()">Sign Out</button>
-</div>
+</section>
 </main>
 
 <script>
-const URL="https://omjqzrwglrghuuvijoab.supabase.co";
-const KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
-const ADMIN="bed41389-9580-4d16-9804-bf342c979c61";
-const db=window.supabase.createClient(URL,KEY);
-let sections=[];
+const SUPABASE_URL = "https://omjqzrwglrghuuvijoab.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
+const ADMIN_ID = "bed41389-9580-4d16-9804-bf342c979c61";
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-async function login(){
- const msg=document.getElementById("loginMessage");
- msg.textContent="Signing in...";
- const {data,error}=await db.auth.signInWithPassword({
-  email:document.getElementById("email").value,
-  password:document.getElementById("password").value
- });
- if(error){msg.textContent=error.message;return}
- if(data.user.id!==ADMIN){
-  await db.auth.signOut();
-  msg.textContent="Access denied.";
-  return;
- }
- await openDashboard();
+const $ = id => document.getElementById(id);
+function message(id,text){$(id).textContent=text}
+function timeout(promise){
+ return Promise.race([
+  promise,
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error("Request timed out. Please try again.")),15000))
+ ]);
 }
-
-async function openDashboard(){
- document.getElementById("login").classList.add("hidden");
- document.getElementById("dashboard").classList.remove("hidden");
- await loadForm();
- await loadSubmissions();
+function showDashboard(){
+ $("login").classList.add("hidden");
+ $("dashboard").classList.remove("hidden");
+ $("logout").style.display="block";
+ loadForm();
+ loadOrders();
 }
-
+async function signIn(){
+ const email=$("email").value.trim();
+ const password=$("password").value;
+ if(!email||!password){message("loginMsg","Enter your email and password.");return}
+ $("loginBtn").disabled=true;
+ message("loginMsg","Signing in...");
+ try{
+  const {data,error}=await timeout(db.auth.signInWithPassword({email,password}));
+  if(error)throw error;
+  if(!data.user||data.user.id!==ADMIN_ID){
+   await db.auth.signOut();
+   throw new Error("This account is not authorized as administrator.");
+  }
+  showDashboard();
+ }catch(e){message("loginMsg",e.message||"Unable to sign in.");}
+ finally{$("loginBtn").disabled=false;}
+}
 async function checkSession(){
- const {data}=await db.auth.getSession();
- if(data.session && data.session.user.id===ADMIN) await openDashboard();
+ try{
+  const {data,error}=await timeout(db.auth.getSession());
+  if(error)throw error;
+  if(data.session){
+   if(data.session.user.id===ADMIN_ID)showDashboard();
+   else await db.auth.signOut();
+  }
+ }catch(e){message("loginMsg",e.message||"Session check failed.");}
 }
-async function logout(){
- await db.auth.signOut();
- location.reload();
-}
-
 async function loadForm(){
- const {data,error}=await db.from("form_builder")
-  .select("sections").eq("id",1).single();
- if(error){alert("Could not load form: "+error.message);return}
- sections=data.sections||[];
- renderSections();
+ message("formMsg","Loading form...");
+ try{
+  const {data,error}=await timeout(db.from("form_builder").select("sections").eq("id",1).single());
+  if(error)throw error;
+  $("sections").value=JSON.stringify(data.sections,null,2);
+  message("formMsg","Form loaded.");
+ }catch(e){message("formMsg",e.message);}
 }
-
-function addSection(){
- sections.push({
-  id:crypto.randomUUID(),
-  title:"New Section",
-  fields:[]
- });
- renderSections();
-}
-
-function removeSection(i){
- if(!confirm("Delete this section and its fields?"))return;
- sections.splice(i,1);
- renderSections();
-}
-
-function addField(i){
- sections[i].fields.push({
-  id:crypto.randomUUID(),
-  label:"New Field",
-  type:"text",
-  placeholder:"",
-  required:false,
-  options:""
- });
- renderSections();
-}
-
-function removeField(i,j){
- sections[i].fields.splice(j,1);
- renderSections();
-}
-
-function renderSections(){
- const root=document.getElementById("sections");
- root.innerHTML="";
- sections.forEach((section,i)=>{
-  const box=document.createElement("div");
-  box.className="section";
-  box.innerHTML=`
-   <h3>Section ${i+1}</h3>
-   <label>Section title</label>
-   <input value="${escapeHTML(section.title)}" oninput="sections[${i}].title=this.value">
-   <button class="danger" onclick="removeSection(${i})">Delete Section</button>
-   <div id="fields-${i}"></div>
-   <button class="secondary" onclick="addField(${i})">+ Add Field</button>`;
-  root.appendChild(box);
-  const fields=box.querySelector("#fields-"+i);
-  section.fields.forEach((field,j)=>{
-   const item=document.createElement("div");
-   item.className="field";
-   item.innerHTML=`
-    <strong>Field ${j+1}</strong>
-    <label>Field name / question</label>
-    <input data-part="label" value="${escapeHTML(field.label)}">
-    <label>Field type</label>
-    <select data-part="type">
-     ${["text","textarea","number","date","email","tel","select","checkbox"].map(t=>`<option value="${t}" ${field.type===t?"selected":""}>${t}</option>`).join("")}
-    </select>
-    <label>Placeholder</label>
-    <input data-part="placeholder" value="${escapeHTML(field.placeholder||"")}">
-    <label>Options (for dropdowns, separated by commas)</label>
-    <input data-part="options" value="${escapeHTML(field.options||"")}">
-    <label><input data-part="required" type="checkbox" ${field.required?"checked":""} style="width:auto"> Required field</label>
-    <button class="danger" type="button">Delete Field</button>`;
-   item.querySelectorAll("[data-part]").forEach(el=>{
-    const update=()=>{
-     field[el.dataset.part]=el.type==="checkbox"?el.checked:el.value;
-    };
-    el.addEventListener("input",update);
-    el.addEventListener("change",update);
-   });
-   item.querySelector("button").onclick=()=>removeField(i,j);
-   fields.appendChild(item);
-  });
- });
-}
-
-function escapeHTML(value){
- return String(value??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- }[c]));
-}
-
 async function saveForm(){
- const msg=document.getElementById("saveMessage");
- msg.textContent="Saving...";
- const {error}=await db.from("form_builder").upsert({
-  id:1,
-  sections:sections,
-  updated_at:new Date().toISOString()
- });
- msg.textContent=error?"Save failed: "+error.message:"Form saved successfully!";
+ let sections;
+ try{sections=JSON.parse($("sections").value);}
+ catch(e){message("formMsg","Invalid JSON. Please correct it before saving.");return}
+ message("formMsg","Saving...");
+ $("saveForm").disabled=true;
+ try{
+  const {error}=await timeout(db.from("form_builder").upsert({
+   id:1,sections,updated_at:new Date().toISOString()
+  }));
+  if(error)throw error;
+  message("formMsg","Form saved successfully.");
+ }catch(e){message("formMsg",e.message);}
+ finally{$("saveForm").disabled=false;}
 }
-
-async function loadSubmissions(){
- const root=document.getElementById("submissions");
- const {data,error}=await db.from("form_submissions")
-  .select("*").order("created_at",{ascending:false});
- if(error){root.textContent="Could not load submissions: "+error.message;return}
- if(!data.length){root.textContent="No submissions yet.";return}
- root.innerHTML="";
- data.forEach(row=>{
-  const card=document.createElement("div");
-  card.className="field";
-  const details=document.createElement("pre");
-  details.style.whiteSpace="pre-wrap";
-  details.textContent=JSON.stringify(row.form_data,null,2);
-  const status=document.createElement("select");
-  ["Pending","Paid","Failed","Refunded"].forEach(s=>{
-   const o=document.createElement("option");
-   o.value=s;o.textContent=s;
-   if(row.payment_status===s)o.selected=true;
-   status.appendChild(o);
+function safeValue(value){
+ if(value===null||value===undefined)return "";
+ if(typeof value==="object")return JSON.stringify(value);
+ return String(value);
+}
+async function loadOrders(){
+ message("ordersMsg","Loading orders...");
+ $("ordersBody").replaceChildren();
+ try{
+  const {data,error}=await timeout(db.from("form_submissions").select("*").order("created_at",{ascending:false}));
+  if(error)throw error;
+  if(!data||!data.length){message("ordersMsg","No customer orders found.");return}
+  message("ordersMsg",data.length+" order(s) found.");
+  data.forEach(order=>{
+   const tr=document.createElement("tr");
+   const details={...order};
+   delete details.id;delete details.created_at;delete details.payment_status;
+   const customer=order.customer_name||order.name||order.email||"Customer";
+   const date=order.created_at?new Date(order.created_at).toLocaleString():"";
+   const values=[customer,safeValue(details),date,order.payment_status||"Pending"];
+   values.forEach(value=>{
+    const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
+   });
+   const td=document.createElement("td");
+   const select=document.createElement("select");
+   ["Pending","Paid","Failed","Refunded"].forEach(status=>{
+    const option=document.createElement("option");
+    option.value=status;option.textContent=status;
+    if(status===(order.payment_status||"Pending"))option.selected=true;
+    select.appendChild(option);
+   });
+   select.addEventListener("change",()=>updatePayment(order.id,select.value,select));
+   td.appendChild(select);tr.appendChild(td);
+   $("ordersBody").appendChild(tr);
   });
-  const button=document.createElement("button");
-  button.textContent="Update Payment Status";
-  button.onclick=async()=>{
-   const {error}=await db.from("form_submissions")
-    .update({payment_status:status.value}).eq("id",row.id);
-   alert(error?error.message:"Payment status updated.");
-  };
-  card.append("Submission: "+new Date(row.created_at).toLocaleString());
-  card.appendChild(details);
-  card.append("Payment status");
-  card.appendChild(status);
-  card.appendChild(button);
-  root.appendChild(card);
- });
+ }catch(e){message("ordersMsg",e.message);}
 }
+async function updatePayment(id,status,control){
+ control.disabled=true;
+ try{
+  const {error}=await timeout(db.from("form_submissions").update({payment_status:status}).eq("id",id));
+  if(error)throw error;
+  message("ordersMsg","Payment status updated.");
+ }catch(e){message("ordersMsg",e.message);loadOrders();}
+ finally{control.disabled=false;}
+}
+$("loginBtn").addEventListener("click",signIn);
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
+$("saveForm").addEventListener("click",saveForm);
+$("refreshOrders").addEventListener("click",loadOrders);
+$("logout").addEventListener("click",async()=>{
+ await db.auth.signOut();
+ $("dashboard").classList.add("hidden");
+ $("login").classList.remove("hidden");
+ $("logout").style.display="none";
+ message("loginMsg","You have signed out.");
+});
+document.querySelectorAll("[data-tab]").forEach(button=>{
+ button.addEventListener("click",()=>{
+  ["orders","builder"].forEach(id=>$(id).classList.toggle("hidden",id!==button.dataset.tab));
+ });
+});
 checkSession();
 </script>
 </body>
