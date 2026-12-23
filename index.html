@@ -5,21 +5,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EZ LUX ACCESSORIES</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#080b12;color:#f5f5f5;font-family:Arial}
+body{margin:0;padding:20px;background:#101114;color:white;font-family:Arial}
 main{max-width:650px;margin:25px auto}
 header{text-align:center;margin-bottom:25px}
-h1,h2{color:#d8b45b}
-.card{background:#141b27;border:1px solid #344052;border-radius:13px;padding:22px;margin-bottom:18px}
+h1,h2{color:#d8bd83}
+.card{background:#191a1f;border:1px solid #383838;border-radius:13px;padding:22px}
 label{display:block;margin:15px 0 7px}
-input,textarea,select{width:100%;padding:13px;background:#080d16;color:white;border:1px solid #46536a;border-radius:7px;font-size:16px}
+input,textarea,select{
+ width:100%;padding:13px;background:#101114;color:white;
+ border:1px solid #46536a;border-radius:7px;font-size:16px
+}
 input[type=checkbox]{width:auto}
-button{width:100%;padding:15px;background:#c6a34e;color:#111;border:0;border-radius:8px;font-weight:bold;font-size:16px;margin-top:20px}
+button{
+ width:100%;padding:15px;background:#c4a66a;color:#111;
+ border:0;border-radius:8px;font-weight:bold;font-size:16px;margin-top:20px
+}
 button:disabled{opacity:.5}
-small{color:#bac2d0}
-#message{margin-top:15px;text-align:center}
+#loading,#message{margin-top:15px;text-align:center;line-height:1.5}
+.section{border-bottom:1px solid #383838;padding-bottom:15px;margin-bottom:15px}
+.required{color:#d8bd83}
 </style>
 </head>
 <body>
@@ -28,8 +34,10 @@ small{color:#bac2d0}
 <h1 id="pageTitle">EZ LUX ACCESSORIES</h1>
 <p>Customer Order Form</p>
 </header>
+
 <div class="card">
-<div id="loading">Loading form...</div>
+<div id="loading">Connecting to customer form...</div>
+
 <form id="customerForm" hidden>
 <div id="formContent"></div>
 <button id="submitButton" type="submit">Submit Request</button>
@@ -39,117 +47,228 @@ small{color:#bac2d0}
 </main>
 
 <script>
-const URL="https://omjqzrwglrghuuvijoab.supabase.co";
-const KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
-const db=window.supabase.createClient(URL,KEY);
+"use strict";
 
-const form=document.getElementById("customerForm");
-const content=document.getElementById("formContent");
-const message=document.getElementById("message");
-const button=document.getElementById("submitButton");
+const SUPABASE_URL="https://omjqzrwglrghuuvijoab.supabase.co";
+const SUPABASE_KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
+
+let db=null;
+let currentSections=[];
+
+const $=id=>document.getElementById(id);
+
+function timeout(promise,milliseconds){
+ return Promise.race([
+  promise,
+  new Promise((_,reject)=>setTimeout(
+   ()=>reject(new Error("Connection timed out. Check your internet and reload the page.")),
+   milliseconds
+  ))
+ ]);
+}
+
+function loadScript(url){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src=url;
+  script.onload=resolve;
+  script.onerror=()=>reject(new Error("Could not load connection library."));
+  document.head.appendChild(script);
+ });
+}
+
+async function initialize(){
+ if(!window.supabase?.createClient){
+  try{
+   await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+  }catch(error){
+   await loadScript("https://unpkg.com/@supabase/supabase-js@2");
+  }
+ }
+
+ if(!window.supabase?.createClient){
+  throw new Error("Supabase library is unavailable.");
+ }
+
+ db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+ await loadCustomerForm();
+}
 
 function makeField(field){
  const wrapper=document.createElement("div");
+ wrapper.className="field";
+
  const label=document.createElement("label");
- label.textContent=field.label||"Field";
- const inputId="field_"+field.id;
- label.htmlFor=inputId;
- wrapper.appendChild(label);
+ label.textContent=field.label||"Information";
+
+ if(field.required){
+  const star=document.createElement("span");
+  star.className="required";
+  star.textContent=" *";
+  label.appendChild(star);
+ }
 
  let input;
+
  if(field.type==="textarea"){
   input=document.createElement("textarea");
+
  }else if(field.type==="select"){
   input=document.createElement("select");
+
   const empty=document.createElement("option");
   empty.value="";
   empty.textContent="Please select";
   input.appendChild(empty);
-  String(field.options||"").split(",").map(x=>x.trim()).filter(Boolean).forEach(value=>{
-   const option=document.createElement("option");
-   option.value=value;
-   option.textContent=value;
-   input.appendChild(option);
-  });
+
+  String(field.options||"").split(",")
+   .map(x=>x.trim()).filter(Boolean).forEach(value=>{
+    const option=document.createElement("option");
+    option.value=value;
+    option.textContent=value;
+    input.appendChild(option);
+   });
+
  }else if(field.type==="checkbox"){
   input=document.createElement("input");
   input.type="checkbox";
+
  }else{
   input=document.createElement("input");
-  input.type=["text","number","date","email","tel"].includes(field.type)?field.type:"text";
+  input.type=["text","number","date","email","tel"].includes(field.type)
+   ?field.type:"text";
  }
 
- input.id=inputId;
  input.name=field.id;
  input.required=!!field.required;
- if(field.placeholder&&input.type!=="checkbox")input.placeholder=field.placeholder;
+
+ if(field.type!=="checkbox"){
+  input.placeholder=field.placeholder||"Enter your answer";
+ }
+
+ label.htmlFor=field.id;
+ input.id=field.id;
+
+ wrapper.appendChild(label);
  wrapper.appendChild(input);
+
  return wrapper;
 }
 
-async function loadForm(){
+async function loadCustomerForm(){
+ const loading=$("loading");
+ loading.textContent="Loading customer form...";
+
  try{
-  const {data,error}=await db.from("form_builder")
-   .select("title,sections").eq("id",1).maybeSingle();
+  const result=await timeout(
+   db.from("form_builder")
+    .select("title,sections")
+    .eq("id",1)
+    .maybeSingle(),
+   20000
+  );
 
-  if(error)throw error;
-  document.getElementById("loading").hidden=true;
+  if(result.error)throw result.error;
 
-  if(!data||!data.sections?.length){
-   document.getElementById("loading").hidden=false;
-   document.getElementById("loading").textContent="The form is being prepared. Please check back soon.";
-   return;
+  const data=result.data;
+
+  if(!data){
+   throw new Error("No form has been saved by the administrator yet.");
   }
 
-  document.getElementById("pageTitle").textContent=data.title||"EZ LUX ACCESSORIES";
+  if(!Array.isArray(data.sections)||!data.sections.length){
+   throw new Error("The administrator has not added any form fields yet.");
+  }
 
-  data.sections.forEach(section=>{
-   const box=document.createElement("section");
-   const heading=document.createElement("h2");
-   heading.textContent=section.title||"";
-   box.appendChild(heading);
+  currentSections=data.sections;
+  $("pageTitle").textContent=data.title||"EZ LUX ACCESSORIES";
+
+  const content=$("formContent");
+  content.replaceChildren();
+
+  let fieldCount=0;
+
+  currentSections.forEach(section=>{
+   const sectionBox=document.createElement("section");
+   sectionBox.className="section";
+
+   if(section.title){
+    const heading=document.createElement("h2");
+    heading.textContent=section.title;
+    sectionBox.appendChild(heading);
+   }
 
    (section.fields||[]).forEach(field=>{
-    box.appendChild(makeField(field));
+    if(!field.id)return;
+
+    sectionBox.appendChild(makeField(field));
+    fieldCount++;
    });
 
-   content.appendChild(box);
+   content.appendChild(sectionBox);
   });
 
-  form.hidden=false;
- }catch(e){
-  document.getElementById("loading").textContent="Unable to load form: "+e.message;
+  if(fieldCount===0){
+   throw new Error("The form has no valid fields.");
+  }
+
+  loading.hidden=true;
+  $("customerForm").hidden=false;
+
+ }catch(error){
+  loading.hidden=false;
+  loading.textContent="Unable to load form: "+error.message;
  }
 }
 
-form.addEventListener("submit",async event=>{
+$("customerForm").addEventListener("submit",async event=>{
  event.preventDefault();
+
+ const button=$("submitButton");
+ const message=$("message");
+
  button.disabled=true;
- message.textContent="Submitting...";
+ message.textContent="Submitting your information...";
 
  try{
   const values={};
-  content.querySelectorAll("input,textarea,select").forEach(input=>{
-   values[input.name]=input.type==="checkbox"?input.checked:input.value;
+
+  currentSections.forEach(section=>{
+   (section.fields||[]).forEach(field=>{
+    const input=$(field.id);
+    if(!input)return;
+
+    values[field.id]=field.type==="checkbox"
+     ?input.checked
+     :input.value.trim();
+   });
   });
 
-  const {error}=await db.from("form_submissions").insert({
-   form_data:values,
-   payment_status:"Pending"
-  });
+  const result=await timeout(
+   db.from("form_submissions").insert({
+    form_data:values,
+    payment_status:"Pending"
+   }),
+   20000
+  );
 
-  if(error)throw error;
+  if(result.error)throw result.error;
 
-  form.reset();
+  $("customerForm").reset();
   message.textContent="Your request has been submitted successfully!";
- }catch(e){
-  message.textContent="Unable to submit: "+e.message;
+
+ }catch(error){
+  message.textContent="Submission error: "+error.message;
  }finally{
   button.disabled=false;
  }
 });
 
-loadForm();
+initialize().catch(error=>{
+ $("loading").hidden=false;
+ $("loading").textContent="Connection error: "+error.message;
+});
 </script>
 </body>
 </html>
