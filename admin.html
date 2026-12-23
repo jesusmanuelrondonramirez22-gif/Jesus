@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZ LUX - Admin Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#080b13;color:white;font-family:Arial}
+main{max-width:950px;margin:25px auto}
+h1{color:#d6b66b}
+.card{background:#111827;border:1px solid #343b49;border-radius:12px;padding:20px;margin-bottom:20px}
+input,button,select{padding:12px;border-radius:7px;font-size:15px}
+input,select{width:100%;margin:8px 0;background:#080b13;color:white;border:1px solid #555}
+button{background:#c5a45c;color:#080b13;border:0;font-weight:bold;cursor:pointer}
+.order{border:1px solid #343b49;padding:15px;border-radius:9px;margin:12px 0;overflow-wrap:anywhere}
+small{color:#aaa}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>EZ LUX ACCESSORIES</h1>
+<p>Private Administration Dashboard</p>
+
+<section class="card" id="login">
+<h2>Administrator Login</h2>
+<input id="email" type="email" placeholder="Administrator email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">SIGN IN</button>
+<p id="loginMessage"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>Orders Management</h2>
+<button onclick="loadOrders()">REFRESH ORDERS</button>
+<button onclick="logout()">LOG OUT</button>
+<p id="status"></p>
+<div id="orders"></div>
+</div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase.createClient(
+"https://omjqzrwglrghuuvijoab.supabase.co",
+"sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0"
+);
+
+const ADMIN_ID="bed41389-9580-4d16-9804-bf342c979c61";
+
+async function verify(){
+ const {data,error}=await db.auth.getUser();
+ if(error || !data.user || data.user.id!==ADMIN_ID){
+  document.getElementById("login").classList.remove("hidden");
+  document.getElementById("dashboard").classList.add("hidden");
+  return false;
+ }
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ return true;
+}
+
+async function login(){
+ const msg=document.getElementById("loginMessage");
+ msg.textContent="Signing in...";
+ const {error}=await db.auth.signInWithPassword({
+  email:document.getElementById("email").value,
+  password:document.getElementById("password").value
+ });
+ if(error){msg.textContent=error.message;return;}
+ if(await verify()) loadOrders();
+ else{
+  await db.auth.signOut();
+  msg.textContent="Access denied.";
+ }
+}
+
+async function loadOrders(){
+ if(!await verify()) return;
+ const box=document.getElementById("orders");
+ box.innerHTML="Loading orders...";
+ const {data,error}=await db.from("customer_orders")
+ .select("*").order("created_at",{ascending:false});
+ if(error){box.textContent="Unable to load orders: "+error.message;return;}
+ if(!data.length){box.textContent="No orders yet.";return;}
+ box.innerHTML="";
+ data.forEach(o=>{
+  const item=document.createElement("div");
+  item.className="order";
+  const title=document.createElement("h3");
+  title.textContent=o.customer_name;
+  const details=document.createElement("p");
+  details.textContent="WhatsApp: "+o.whatsapp+
+   " | Product: "+o.product_name+
+   " | Amount: $"+Number(o.amount_usd).toFixed(2)+
+   " | Date: "+(o.order_date||"Not specified");
+  const extra=document.createElement("p");
+  extra.textContent="Details: "+(o.extra_details||"None");
+  const label=document.createElement("label");
+  label.textContent="Payment status";
+  const select=document.createElement("select");
+  ["Pending","Paid","Failed","Refunded"].forEach(s=>{
+   const option=document.createElement("option");
+   option.value=s;option.textContent=s;
+   if(s===o.payment_status) option.selected=true;
+   select.appendChild(option);
+  });
+  const save=document.createElement("button");
+  save.textContent="SAVE STATUS";
+  save.onclick=()=>updateStatus(o.id,select.value,save);
+  item.append(title,details,extra,label,select,save);
+  box.appendChild(item);
+ });
+}
+
+async function updateStatus(id,status,button){
+ if(!await verify()) return;
+ button.disabled=true;
+ const {error}=await db.from("customer_orders")
+ .update({payment_status:status}).eq("id",id);
+ button.disabled=false;
+ if(error){alert("Update failed: "+error.message);return;}
+ alert("Payment status updated.");
+ loadOrders();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+
+db.auth.getSession().then(async({data})=>{
+ if(data.session && await verify()) loadOrders();
+});
+</script>
+</body>
+</html>
