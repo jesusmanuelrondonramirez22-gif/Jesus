@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZ LUX ACCESSORIES</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b13;color:white;font-family:Arial,sans-serif;padding:25px 15px}
+main{max-width:480px;margin:30px auto;background:#111827;padding:25px;border:1px solid #b99b55;border-radius:16px}
+h1{text-align:center;color:#d6b66b;font-size:25px}
+p{text-align:center;color:#aaa}
+label{display:block;margin-top:17px;color:#d6b66b}
+input,textarea{width:100%;padding:13px;margin-top:7px;background:#080b13;border:1px solid #41495a;border-radius:8px;color:white;font-size:16px}
+button{width:100%;padding:15px;margin-top:22px;background:#c5a45c;color:#080b13;border:0;border-radius:8px;font-weight:bold;font-size:16px}
+#message{text-align:center;margin-top:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>EZ LUX ACCESSORIES</h1>
+<p>Customer Order Request</p>
+<form id="orderForm">
+<label>Full Name</label>
+<input name="customer_name" required>
+<label>WhatsApp Number</label>
+<input name="whatsapp" required>
+<label>Product</label>
+<input name="product_name" required>
+<label>Amount (USD)</label>
+<input name="amount_usd" type="number" min="0.01" step="0.01" required>
+<label>Order Date</label>
+<input name="order_date" type="date">
+<label>Additional Details</label>
+<textarea name="extra_details" rows="4"></textarea>
+<button type="submit" id="send">SUBMIT ORDER</button>
+<div id="message"></div>
+</form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = window.supabase.createClient(
+  "https://omjqzrwglrghuuvijoab.supabase.co",
+  "sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0"
+);
+
+document.getElementById("orderForm").addEventListener("submit", async function(e){
+  e.preventDefault();
+  const button=document.getElementById("send");
+  const message=document.getElementById("message");
+  button.disabled=true;
+  button.textContent="SENDING...";
+  const f=new FormData(this);
+  const order={
+    customer_name:f.get("customer_name"),
+    whatsapp:f.get("whatsapp"),
+    product_name:f.get("product_name"),
+    amount_usd:Number(f.get("amount_usd")),
+    order_date:f.get("order_date") || null,
+    extra_details:f.get("extra_details")
+  };
+  const {error}=await db.from("customer_orders").insert(order);
+  if(error){
+    message.textContent="Unable to submit. Please try again.";
+    button.disabled=false;
+    button.textContent="SUBMIT ORDER";
+  }else{
+    message.textContent="Your order request was submitted successfully!";
+    this.reset();
+    button.disabled=false;
+    button.textContent="SUBMIT ORDER";
+  }
+});
+</script>
+</body>
+</html>
