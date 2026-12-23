@@ -1,202 +1,186 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EZ LUX ACCESSORIES — Admin</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EZ LUX ACCESSORIES | Admin</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0c0c0e;color:#eee;font-family:Arial,sans-serif}
-header{padding:20px;background:#17171b;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
-h1{font-size:20px;color:#d8bd83;margin:0}main{max-width:1100px;margin:25px auto;padding:15px}
-.panel{background:#17171b;border:1px solid #333;border-radius:12px;padding:20px;margin-bottom:20px}
-input,textarea,select,button{font:inherit;border-radius:7px;padding:12px;width:100%;margin:7px 0}
-input,textarea,select{background:#101014;border:1px solid #444;color:white}
-button{background:#c9aa70;color:#111;border:0;font-weight:bold;cursor:pointer}
-.secondary{background:#333;color:white}.hidden{display:none}
-.msg{color:#e4c98f;white-space:pre-wrap}
-table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:11px;border-bottom:1px solid #333;text-align:left}
-.tablewrap{overflow:auto}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{width:auto}
+*{box-sizing:border-box}
+body{margin:0;background:#090909;color:#eee;font-family:Arial,sans-serif}
+header{padding:22px;background:#111;border-bottom:1px solid #b99b55}
+header h1{margin:0;color:#d6b66c;font-size:22px;letter-spacing:2px}
+header p{color:#aaa;font-size:12px}
+main{max-width:1050px;margin:auto;padding:20px}
+.card{background:#151515;border:1px solid #333;border-radius:12px;padding:20px;margin-bottom:20px}
+h2{color:#d6b66c;font-size:18px}
+input,select,textarea{width:100%;padding:13px;margin:7px 0 14px;background:#080808;color:white;border:1px solid #444;border-radius:6px}
+button{padding:12px 17px;border:0;border-radius:6px;background:#c6a45e;color:#111;font-weight:bold;cursor:pointer;margin:4px}
+button.secondary{background:#333;color:white}
+button.danger{background:#852e2e;color:white}
+.field{padding:12px;background:#202020;border-radius:8px;margin:10px 0}
 small{color:#aaa}
+.hidden{display:none}
 </style>
 </head>
 <body>
 <header>
-<h1>EZ LUX ACCESSORIES — ADMIN</h1>
-<button class="secondary" id="logout" style="display:none;width:auto">Sign out</button>
+<h1>EZ LUX ACCESSORIES</h1>
+<p>ADMINISTRATION PANEL</p>
 </header>
+
 <main>
-<section id="login" class="panel">
+<section id="login" class="card">
 <h2>Administrator Login</h2>
-<input id="email" type="email" placeholder="Email address">
+<input id="email" type="email" placeholder="Administrator email">
 <input id="password" type="password" placeholder="Password">
-<button id="loginBtn">Sign in</button>
-<p id="loginMsg" class="msg"></p>
+<button onclick="login()">LOGIN</button>
+<p id="loginMessage"></p>
 </section>
 
 <section id="dashboard" class="hidden">
-<div class="tabs">
-<button data-tab="orders">Customer Orders</button>
-<button data-tab="builder">Form Builder</button>
+<div class="card">
+<h2>Dashboard</h2>
+<p>Welcome to your administration panel.</p>
+<button onclick="showSection('forms')">FORM BUILDER</button>
+<button onclick="showSection('orders')">CUSTOMER SUBMISSIONS</button>
+<button class="secondary" onclick="logout()">LOG OUT</button>
 </div>
 
-<div id="orders" class="panel">
-<h2>Customer Orders</h2>
-<button id="refreshOrders">Refresh Orders</button>
-<p id="ordersMsg" class="msg"></p>
-<div class="tablewrap">
-<table>
-<thead><tr><th>Customer</th><th>Details</th><th>Date</th><th>Payment</th><th>Update</th></tr></thead>
-<tbody id="ordersBody"></tbody>
-</table>
-</div>
+<div id="forms" class="card">
+<h2>Form Builder</h2>
+<p>Add, edit and remove customer form fields.</p>
+
+<label>Form Title</label>
+<input id="formTitle" placeholder="Customer Information">
+
+<div id="fields"></div>
+
+<button onclick="addField()">+ ADD FIELD</button>
+<button onclick="saveForm()">SAVE FORM</button>
+<p id="saveMessage"></p>
 </div>
 
-<div id="builder" class="panel hidden">
-<h2>Customer Form Builder</h2>
-<p>Edit the form sections below. Keep the content as valid JSON.</p>
-<textarea id="sections" rows="18" spellcheck="false"></textarea>
-<button id="saveForm">Save Form</button>
-<p id="formMsg" class="msg"></p>
+<div id="orders" class="card hidden">
+<h2>Customer Submissions</h2>
+<div id="submissions">No submissions loaded.</div>
+<button onclick="loadOrders()">REFRESH</button>
 </div>
 </section>
 </main>
 
 <script>
-const SUPABASE_URL = "https://omjqzrwglrghuuvijoab.supabase.co";
-const SUPABASE_KEY = "sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
-const ADMIN_ID = "bed41389-9580-4d16-9804-bf342c979c61";
-const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const ADMIN_EMAIL="jesusmanuelrondonramirez22@gmail.com";
+let formFields=[];
 
-const $ = id => document.getElementById(id);
-function message(id,text){$(id).textContent=text}
-function timeout(promise){
- return Promise.race([
-  promise,
-  new Promise((_,reject)=>setTimeout(()=>reject(new Error("Request timed out. Please try again.")),15000))
- ]);
+function login(){
+const email=document.getElementById("email").value.trim();
+const password=document.getElementById("password").value;
+document.getElementById("loginMessage").textContent=
+"Connect Supabase Authentication before using administrator login.";
 }
-function showDashboard(){
- $("login").classList.add("hidden");
- $("dashboard").classList.remove("hidden");
- $("logout").style.display="block";
- loadForm();
- loadOrders();
+
+function logout(){
+document.getElementById("dashboard").classList.add("hidden");
+document.getElementById("login").classList.remove("hidden");
 }
-async function signIn(){
- const email=$("email").value.trim();
- const password=$("password").value;
- if(!email||!password){message("loginMsg","Enter your email and password.");return}
- $("loginBtn").disabled=true;
- message("loginMsg","Signing in...");
- try{
-  const {data,error}=await timeout(db.auth.signInWithPassword({email,password}));
-  if(error)throw error;
-  if(!data.user||data.user.id!==ADMIN_ID){
-   await db.auth.signOut();
-   throw new Error("This account is not authorized as administrator.");
-  }
-  showDashboard();
- }catch(e){message("loginMsg",e.message||"Unable to sign in.");}
- finally{$("loginBtn").disabled=false;}
+
+function showSection(section){
+document.getElementById("forms").classList.toggle("hidden",section!=="forms");
+document.getElementById("orders").classList.toggle("hidden",section!=="orders");
 }
-async function checkSession(){
- try{
-  const {data,error}=await timeout(db.auth.getSession());
-  if(error)throw error;
-  if(data.session){
-   if(data.session.user.id===ADMIN_ID)showDashboard();
-   else await db.auth.signOut();
-  }
- }catch(e){message("loginMsg",e.message||"Session check failed.");}
-}
-async function loadForm(){
- message("formMsg","Loading form...");
- try{
-  const {data,error}=await timeout(db.from("form_builder").select("sections").eq("id",1).single());
-  if(error)throw error;
-  $("sections").value=JSON.stringify(data.sections,null,2);
-  message("formMsg","Form loaded.");
- }catch(e){message("formMsg",e.message);}
-}
-async function saveForm(){
- let sections;
- try{sections=JSON.parse($("sections").value);}
- catch(e){message("formMsg","Invalid JSON. Please correct it before saving.");return}
- message("formMsg","Saving...");
- $("saveForm").disabled=true;
- try{
-  const {error}=await timeout(db.from("form_builder").upsert({
-   id:1,sections,updated_at:new Date().toISOString()
-  }));
-  if(error)throw error;
-  message("formMsg","Form saved successfully.");
- }catch(e){message("formMsg",e.message);}
- finally{$("saveForm").disabled=false;}
-}
-function safeValue(value){
- if(value===null||value===undefined)return "";
- if(typeof value==="object")return JSON.stringify(value);
- return String(value);
-}
-async function loadOrders(){
- message("ordersMsg","Loading orders...");
- $("ordersBody").replaceChildren();
- try{
-  const {data,error}=await timeout(db.from("form_submissions").select("*").order("created_at",{ascending:false}));
-  if(error)throw error;
-  if(!data||!data.length){message("ordersMsg","No customer orders found.");return}
-  message("ordersMsg",data.length+" order(s) found.");
-  data.forEach(order=>{
-   const tr=document.createElement("tr");
-   const details={...order};
-   delete details.id;delete details.created_at;delete details.payment_status;
-   const customer=order.customer_name||order.name||order.email||"Customer";
-   const date=order.created_at?new Date(order.created_at).toLocaleString():"";
-   const values=[customer,safeValue(details),date,order.payment_status||"Pending"];
-   values.forEach(value=>{
-    const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
-   });
-   const td=document.createElement("td");
-   const select=document.createElement("select");
-   ["Pending","Paid","Failed","Refunded"].forEach(status=>{
-    const option=document.createElement("option");
-    option.value=status;option.textContent=status;
-    if(status===(order.payment_status||"Pending"))option.selected=true;
-    select.appendChild(option);
-   });
-   select.addEventListener("change",()=>updatePayment(order.id,select.value,select));
-   td.appendChild(select);tr.appendChild(td);
-   $("ordersBody").appendChild(tr);
-  });
- }catch(e){message("ordersMsg",e.message);}
-}
-async function updatePayment(id,status,control){
- control.disabled=true;
- try{
-  const {error}=await timeout(db.from("form_submissions").update({payment_status:status}).eq("id",id));
-  if(error)throw error;
-  message("ordersMsg","Payment status updated.");
- }catch(e){message("ordersMsg",e.message);loadOrders();}
- finally{control.disabled=false;}
-}
-$("loginBtn").addEventListener("click",signIn);
-$("password").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
-$("saveForm").addEventListener("click",saveForm);
-$("refreshOrders").addEventListener("click",loadOrders);
-$("logout").addEventListener("click",async()=>{
- await db.auth.signOut();
- $("dashboard").classList.add("hidden");
- $("login").classList.remove("hidden");
- $("logout").style.display="none";
- message("loginMsg","You have signed out.");
+
+function addField(data={}){
+const id=Date.now()+Math.random();
+formFields.push({
+id,
+label:data.label||"",
+type:data.type||"text",
+required:data.required||false
 });
-document.querySelectorAll("[data-tab]").forEach(button=>{
- button.addEventListener("click",()=>{
-  ["orders","builder"].forEach(id=>$(id).classList.toggle("hidden",id!==button.dataset.tab));
- });
+renderFields();
+}
+
+function renderFields(){
+const container=document.getElementById("fields");
+container.innerHTML="";
+formFields.forEach((field,index)=>{
+const div=document.createElement("div");
+div.className="field";
+
+const label=document.createElement("input");
+label.placeholder="Field name (e.g. WhatsApp)";
+label.value=field.label;
+label.oninput=()=>field.label=label.value;
+
+const type=document.createElement("select");
+["text","email","tel","number","date","textarea"].forEach(t=>{
+const option=document.createElement("option");
+option.value=t;
+option.textContent=t.toUpperCase();
+type.appendChild(option);
 });
-checkSession();
+type.value=field.type;
+type.onchange=()=>field.type=type.value;
+
+const required=document.createElement("input");
+required.type="checkbox";
+required.style.width="auto";
+required.checked=field.required;
+required.onchange=()=>field.required=required.checked;
+
+const requiredLabel=document.createElement("label");
+requiredLabel.textContent=" Required field";
+requiredLabel.prepend(required);
+
+const remove=document.createElement("button");
+remove.className="danger";
+remove.textContent="REMOVE";
+remove.onclick=()=>{
+formFields.splice(index,1);
+renderFields();
+};
+
+div.append(label,type,requiredLabel,document.createElement("br"),remove);
+container.appendChild(div);
+});
+}
+
+function saveForm(){
+const title=document.getElementById("formTitle").value.trim();
+if(!title){alert("Enter a form title.");return;}
+if(formFields.some(f=>!f.label.trim())){alert("Every field needs a name.");return;}
+
+const configuration={
+title,
+fields:formFields.map(f=>({
+label:f.label,
+type:f.type,
+required:f.required
+}))
+};
+
+localStorage.setItem("ezlux_form_config",JSON.stringify(configuration));
+document.getElementById("saveMessage").textContent="Form saved on this browser.";
+}
+
+function loadForm(){
+try{
+const saved=JSON.parse(localStorage.getItem("ezlux_form_config"));
+if(saved){
+document.getElementById("formTitle").value=saved.title||"";
+formFields=saved.fields.map((f,i)=>({...f,id:i}));
+renderFields();
+}
+}catch(e){}
+}
+
+function loadOrders(){
+document.getElementById("submissions").textContent=
+"Connect your Supabase database to display customer submissions.";
+}
+
+loadForm();
 </script>
 </body>
 </html>
