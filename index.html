@@ -26,18 +26,18 @@ button:disabled{opacity:.5}
 #loading,#message{margin-top:15px;text-align:center;line-height:1.5}
 .section{border-bottom:1px solid #383838;padding-bottom:15px;margin-bottom:15px}
 .required{color:#d8bd83}
+.field{margin-bottom:12px}
 </style>
 </head>
 <body>
 <main>
 <header>
 <h1 id="pageTitle">EZ LUX ACCESSORIES</h1>
-<p>Customer Order Form</p>
+<p id="pageSubtitle">Customer Order Form</p>
 </header>
 
 <div class="card">
-<div id="loading">Connecting to customer form...</div>
-
+<div id="loading">Connecting...</div>
 <form id="customerForm" hidden>
 <div id="formContent"></div>
 <button id="submitButton" type="submit">Submit Request</button>
@@ -54,6 +54,19 @@ const SUPABASE_KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
 
 let db=null;
 let currentSections=[];
+let settings={};
+
+const defaults={
+ subtitle:"Customer Order Form",
+ submitText:"Submit Request",
+ loadingText:"Loading customer form...",
+ selectPlaceholder:"Please select",
+ answerPlaceholder:"Enter your answer",
+ submittingText:"Submitting your information...",
+ successText:"Your request has been submitted successfully!",
+ errorText:"Submission error: ",
+ connectionErrorText:"Connection error: "
+};
 
 const $=id=>document.getElementById(id);
 
@@ -91,8 +104,13 @@ async function initialize(){
  }
 
  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-
  await loadCustomerForm();
+}
+
+function applySettings(){
+ $("pageSubtitle").textContent=settings.subtitle??defaults.subtitle;
+ $("submitButton").textContent=settings.submitText??defaults.submitText;
+ $("loading").textContent=settings.loadingText??defaults.loadingText;
 }
 
 function makeField(field){
@@ -119,11 +137,13 @@ function makeField(field){
 
   const empty=document.createElement("option");
   empty.value="";
-  empty.textContent="Please select";
+  empty.textContent=settings.selectPlaceholder??defaults.selectPlaceholder;
   input.appendChild(empty);
 
   String(field.options||"").split(",")
-   .map(x=>x.trim()).filter(Boolean).forEach(value=>{
+   .map(value=>value.trim())
+   .filter(Boolean)
+   .forEach(value=>{
     const option=document.createElement("option");
     option.value=value;
     option.textContent=value;
@@ -141,24 +161,22 @@ function makeField(field){
  }
 
  input.name=field.id;
+ input.id=field.id;
  input.required=!!field.required;
 
  if(field.type!=="checkbox"){
-  input.placeholder=field.placeholder||"Enter your answer";
+  input.placeholder=field.placeholder||settings.answerPlaceholder||defaults.answerPlaceholder;
  }
 
  label.htmlFor=field.id;
- input.id=field.id;
-
- wrapper.appendChild(label);
- wrapper.appendChild(input);
+ wrapper.append(label,input);
 
  return wrapper;
 }
 
 async function loadCustomerForm(){
  const loading=$("loading");
- loading.textContent="Loading customer form...";
+ loading.textContent=defaults.loadingText;
 
  try{
   const result=await timeout(
@@ -172,16 +190,26 @@ async function loadCustomerForm(){
   if(result.error)throw result.error;
 
   const data=result.data;
+  if(!data)throw new Error("No form has been saved by the administrator yet.");
 
-  if(!data){
-   throw new Error("No form has been saved by the administrator yet.");
+  let savedSections=data.sections;
+  let savedSettings={};
+
+  // Supports both the previous format (array) and the new format (object).
+  if(!Array.isArray(savedSections)&&savedSections&&typeof savedSections==="object"){
+   savedSettings=savedSections.settings||{};
+   savedSections=savedSections.sections||[];
   }
 
-  if(!Array.isArray(data.sections)||!data.sections.length){
-   throw new Error("The administrator has not added any form fields yet.");
+  settings={...defaults,...savedSettings};
+  currentSections=Array.isArray(savedSections)?savedSections:[];
+
+  applySettings();
+
+  if(!currentSections.length){
+   throw new Error("The administrator has not added any form sections yet.");
   }
 
-  currentSections=data.sections;
   $("pageTitle").textContent=data.title||"EZ LUX ACCESSORIES";
 
   const content=$("formContent");
@@ -201,7 +229,6 @@ async function loadCustomerForm(){
 
    (section.fields||[]).forEach(field=>{
     if(!field.id)return;
-
     sectionBox.appendChild(makeField(field));
     fieldCount++;
    });
@@ -218,7 +245,7 @@ async function loadCustomerForm(){
 
  }catch(error){
   loading.hidden=false;
-  loading.textContent="Unable to load form: "+error.message;
+  loading.textContent=(settings.connectionErrorText||defaults.connectionErrorText)+error.message;
  }
 }
 
@@ -229,7 +256,7 @@ $("customerForm").addEventListener("submit",async event=>{
  const message=$("message");
 
  button.disabled=true;
- message.textContent="Submitting your information...";
+ message.textContent=settings.submittingText||defaults.submittingText;
 
  try{
   const values={};
@@ -256,18 +283,17 @@ $("customerForm").addEventListener("submit",async event=>{
   if(result.error)throw result.error;
 
   $("customerForm").reset();
-  message.textContent="Your request has been submitted successfully!";
+  message.textContent=settings.successText||defaults.successText;
 
  }catch(error){
-  message.textContent="Submission error: "+error.message;
+  message.textContent=(settings.errorText||defaults.errorText)+error.message;
  }finally{
   button.disabled=false;
  }
 });
 
 initialize().catch(error=>{
- $("loading").hidden=false;
- $("loading").textContent="Connection error: "+error.message;
+ $("loading").textContent=(settings.connectionErrorText||defaults.connectionErrorText)+error.message;
 });
 </script>
 </body>
