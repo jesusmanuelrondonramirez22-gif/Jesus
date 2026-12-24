@@ -14,13 +14,18 @@ main{max-width:900px;margin:20px auto;padding:12px}
 .panel{background:#191a1f;border:1px solid #383838;border-radius:12px;padding:18px;margin-bottom:18px}
 input,select,button,textarea{width:100%;padding:12px;margin:7px 0;border-radius:7px;border:1px solid #444;background:#101114;color:white}
 button{background:#c4a66a;color:#111;font-weight:bold;border:0;cursor:pointer}
-button:disabled{opacity:.5}
+button:disabled{opacity:.5;cursor:not-allowed}
 .danger{background:#a83c3c;color:white}
+.accept{background:#c4a66a;color:#111}
 .field{border:1px solid #444;padding:12px;border-radius:9px;margin:12px 0}
 .hidden{display:none}
-pre{white-space:pre-wrap;overflow-wrap:anywhere}
 a{color:#d8bd83}
 label{display:block;margin-top:8px}
+.request-detail{padding:9px 0;border-bottom:1px solid #383838;overflow-wrap:anywhere}
+.request-detail strong{color:#d8bd83;display:block;margin-bottom:4px}
+.request-actions{display:flex;gap:10px;flex-wrap:wrap}
+.request-actions button{flex:1;min-width:120px}
+.status{font-weight:bold}
 </style>
 </head>
 <body>
@@ -45,7 +50,6 @@ label{display:block;margin-top:8px}
 <h2>Edit Customer Form</h2>
 <label>Form title</label>
 <input id="formTitle" placeholder="Form title">
-
 <h3>Form fields</h3>
 <div id="fields"></div>
 <button id="addField">+ Add field</button>
@@ -364,6 +368,72 @@ async function saveForm(){
  }
 }
 
+function readableValue(value){
+ if(value===null||value===undefined||value==="")return "—";
+ if(typeof value==="boolean")return value?"Yes":"No";
+ if(Array.isArray(value))return value.map(readableValue).join(", ");
+ if(typeof value==="object")return Object.entries(value)
+  .map(([key,val])=>key+": "+readableValue(val)).join(" | ");
+ return String(value);
+}
+
+function displayCustomerData(data,container){
+ if(!data||typeof data!=="object"||Array.isArray(data)){
+  const line=document.createElement("p");
+  line.textContent=readableValue(data);
+  container.appendChild(line);
+  return;
+ }
+
+ const entries=Object.entries(data);
+
+ if(!entries.length){
+  const empty=document.createElement("p");
+  empty.textContent="No customer details.";
+  container.appendChild(empty);
+  return;
+ }
+
+ entries.forEach(([key,value])=>{
+  const line=document.createElement("div");
+  line.className="request-detail";
+
+  const name=document.createElement("strong");
+  name.textContent=key.replace(/[_-]/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+
+  const content=document.createElement("span");
+  content.textContent=readableValue(value);
+
+  line.append(name,content);
+  container.appendChild(line);
+ });
+}
+
+async function updateCustomerStatus(customerId,newStatus,button){
+ button.disabled=true;
+ const originalText=button.textContent;
+ button.textContent="Saving...";
+
+ try{
+  const {data,error}=await db.from("form_submissions")
+   .update({payment_status:newStatus})
+   .eq("id",customerId)
+   .select("id");
+
+  if(error)throw error;
+  if(!data||data.length===0){
+   throw new Error("No record was updated. Check the administrator update permission.");
+  }
+
+  await loadCustomers();
+
+ }catch(error){
+  alert("Could not save decision: "+error.message);
+  button.disabled=false;
+  button.textContent=originalText;
+ }
+}
+
 async function loadCustomers(){
  const container=$("customers");
  container.textContent="Loading requests...";
@@ -387,17 +457,42 @@ async function loadCustomers(){
    box.className="field";
 
    const date=document.createElement("p");
-   date.textContent=new Date(customer.created_at).toLocaleString();
+   date.textContent="Submitted: "+new Date(customer.created_at).toLocaleString();
    box.appendChild(date);
 
-   const details=document.createElement("pre");
-   details.textContent=JSON.stringify(customer.form_data,null,2);
-   box.appendChild(details);
+   const detailsTitle=document.createElement("h3");
+   detailsTitle.textContent="Customer information";
+   box.appendChild(detailsTitle);
 
+   displayCustomerData(customer.form_data,box);
+
+   const currentStatus=customer.payment_status||"Pending";
    const status=document.createElement("p");
-   status.textContent="Status: "+(customer.payment_status||"Pending");
+   status.className="status";
+   status.textContent="Status: "+currentStatus;
    box.appendChild(status);
 
+   const actions=document.createElement("div");
+   actions.className="request-actions";
+
+   const accept=document.createElement("button");
+   accept.className="accept";
+   accept.textContent="Accept";
+   accept.disabled=currentStatus==="Approved";
+   accept.addEventListener("click",()=>{
+    updateCustomerStatus(customer.id,"Approved",accept);
+   });
+
+   const reject=document.createElement("button");
+   reject.className="danger";
+   reject.textContent="Reject";
+   reject.disabled=currentStatus==="Rejected";
+   reject.addEventListener("click",()=>{
+    updateCustomerStatus(customer.id,"Rejected",reject);
+   });
+
+   actions.append(accept,reject);
+   box.appendChild(actions);
    container.appendChild(box);
   });
 
