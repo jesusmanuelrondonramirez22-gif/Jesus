@@ -8,58 +8,80 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101114;color:white;font-family:Arial}
-header{background:#191a1f;padding:18px;display:flex;justify-content:space-between;align-items:center}
+header{background:#191a1f;padding:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 h1,h2{color:#d8bd83}
-main{max-width:900px;margin:20px auto;padding:12px}
-.panel{background:#191a1f;border:1px solid #383838;border-radius:12px;padding:18px;margin-bottom:18px}
+main{max-width:950px;margin:20px auto;padding:12px}
+.panel,.field{background:#191a1f;border:1px solid #383838;border-radius:12px;padding:16px;margin-bottom:15px}
 input,select,button,textarea{width:100%;padding:12px;margin:7px 0;border-radius:7px;border:1px solid #444;background:#101114;color:white}
+textarea{min-height:65px}
 button{background:#c4a66a;color:#111;font-weight:bold;border:0;cursor:pointer}
-button:disabled{opacity:.5;cursor:not-allowed}
+button:disabled{opacity:.5}
 .danger{background:#a83c3c;color:white}
-.accept{background:#c4a66a;color:#111}
-.field{border:1px solid #444;padding:12px;border-radius:9px;margin:12px 0}
 .hidden{display:none}
-a{color:#d8bd83}
-label{display:block;margin-top:8px}
-.request-detail{padding:9px 0;border-bottom:1px solid #383838;overflow-wrap:anywhere}
-.request-detail strong{color:#d8bd83;display:block;margin-bottom:4px}
-.request-actions{display:flex;gap:10px;flex-wrap:wrap}
-.request-actions button{flex:1;min-width:120px}
+label{display:block;margin-top:10px;color:#d8bd83}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1}
+.request-detail{padding:8px 0;border-bottom:1px solid #383838;overflow-wrap:anywhere}
+.request-detail strong{color:#d8bd83;display:block}
 .status{font-weight:bold}
 </style>
 </head>
 <body>
-
 <header>
 <h1>EZ LUX ACCESSORIES</h1>
 <button style="width:auto" id="logout">Logout</button>
 </header>
-
 <main>
 <section id="login" class="panel">
 <h2>Administrator Login</h2>
 <input id="email" type="email" placeholder="Administrator email">
 <input id="password" type="password" placeholder="Password">
-<button id="loginButton" type="button">Login</button>
+<button id="loginButton">Login</button>
 <p id="loginMessage">Connecting...</p>
 </section>
 
 <section id="dashboard" class="hidden">
-
 <div class="panel">
-<h2>Edit Customer Form</h2>
-<label>Form title</label>
-<input id="formTitle" placeholder="Form title">
-<h3>Form fields</h3>
-<div id="fields"></div>
+<h2>Customer Form Editor</h2>
+
+<label>Main title — customer sees this</label>
+<input id="formTitle" placeholder="Main form title">
+
+<label>Subtitle</label>
+<input id="subtitle" placeholder="Subtitle">
+
+<h2>Page texts</h2>
+<label>Submit button text</label>
+<input id="submitText">
+<label>Loading message</label>
+<input id="loadingText">
+<label>Select-list placeholder</label>
+<input id="selectPlaceholder">
+<label>Field placeholder when no example is set</label>
+<input id="answerPlaceholder">
+<label>Submitting message</label>
+<input id="submittingText">
+<label>Successful submission message</label>
+<input id="successText">
+<label>Submission error prefix</label>
+<input id="errorText">
+<label>Connection error prefix</label>
+<input id="connectionErrorText">
+
+<div class="row">
+<button id="addSection">+ Add section</button>
 <button id="addField">+ Add field</button>
-<button id="saveForm">Save form</button>
+</div>
+
+<h2>Sections and fields</h2>
+<div id="sections"></div>
+
+<button id="saveForm">Save all form changes</button>
 <p id="formMessage"></p>
 </div>
 
 <div class="panel">
 <h2>Customer Form Link</h2>
-<p>Share this link with your customers:</p>
 <a id="publicLink" href="/" target="_blank">Open customer form</a>
 <button id="copyLink">Copy link</button>
 </div>
@@ -69,7 +91,6 @@ label{display:block;margin-top:8px}
 <button id="refresh">Refresh requests</button>
 <div id="customers"></div>
 </div>
-
 </section>
 </main>
 
@@ -81,18 +102,35 @@ const SUPABASE_KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
 const ADMIN_EMAIL="jesusmanuelrondonramirez22@gmail.com";
 
 let db=null;
-let sections=[{title:"Customer Information",fields:[]}];
+let sections=[];
+let settings={};
 
 const $=id=>document.getElementById(id);
-const message=(id,text)=>$(id).textContent=text;
+const msg=(id,value)=>$(id).textContent=value;
+
+const defaults={
+ subtitle:"Customer Order Form",
+ submitText:"Submit Request",
+ loadingText:"Loading customer form...",
+ selectPlaceholder:"Please select",
+ answerPlaceholder:"Enter your answer",
+ submittingText:"Submitting your information...",
+ successText:"Your request has been submitted successfully!",
+ errorText:"Submission error: ",
+ connectionErrorText:"Connection error: "
+};
+
+function newId(){
+ return "field_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
+}
 
 function loadScript(url){
  return new Promise((resolve,reject)=>{
-  const script=document.createElement("script");
-  script.src=url;
-  script.onload=resolve;
-  script.onerror=()=>reject(new Error("Could not load connection library."));
-  document.head.appendChild(script);
+  const s=document.createElement("script");
+  s.src=url;
+  s.onload=resolve;
+  s.onerror=()=>reject(new Error("Could not load Supabase."));
+  document.head.appendChild(s);
  });
 }
 
@@ -100,171 +138,215 @@ async function initialize(){
  if(!window.supabase?.createClient){
   try{
    await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
-  }catch(error){
+  }catch(e){
    await loadScript("https://unpkg.com/@supabase/supabase-js@2");
   }
  }
-
- if(!window.supabase?.createClient){
-  throw new Error("Supabase library unavailable.");
- }
-
  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
-  auth:{
-   persistSession:true,
-   autoRefreshToken:true,
-   detectSessionInUrl:true
-  }
+  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
  });
-
- message("loginMessage","Connection ready. Enter your account.");
+ msg("loginMessage","Connection ready. Enter your account.");
  await checkSession();
-}
-
-function newId(){
- return "field_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
 }
 
 async function login(){
  const button=$("loginButton");
-
- if(!db){
-  message("loginMessage","Connection is not ready. Reload the page.");
-  return;
- }
-
  button.disabled=true;
- message("loginMessage","Signing in...");
-
+ msg("loginMessage","Signing in...");
  try{
   const email=$("email").value.trim().toLowerCase();
   const password=$("password").value;
+  if(!email||!password)throw new Error("Enter your email and password.");
 
-  if(!email||!password){
-   throw new Error("Enter your email and password.");
-  }
-
-  const {data,error}=await db.auth.signInWithPassword({
-   email:email,
-   password:password
-  });
-
+  const {data,error}=await db.auth.signInWithPassword({email,password});
   if(error)throw error;
 
   if(data.user.email.toLowerCase()!==ADMIN_EMAIL){
    await db.auth.signOut();
    throw new Error("This account is not authorized.");
   }
-
   await showDashboard();
-
- }catch(error){
-  message("loginMessage","Login error: "+error.message);
+ }catch(e){
+  msg("loginMessage","Login error: "+e.message);
  }finally{
   button.disabled=false;
  }
 }
 
 async function checkSession(){
- try{
-  const {data,error}=await db.auth.getSession();
-  if(error)throw error;
-
-  if(data.session?.user?.email?.toLowerCase()===ADMIN_EMAIL){
-   await showDashboard();
-  }
- }catch(error){
-  message("loginMessage","Session error: "+error.message);
+ const {data}=await db.auth.getSession();
+ if(data.session?.user?.email?.toLowerCase()===ADMIN_EMAIL){
+  await showDashboard();
  }
 }
 
 async function showDashboard(){
  $("login").classList.add("hidden");
  $("dashboard").classList.remove("hidden");
-
  const link=location.origin+"/";
  $("publicLink").href=link;
  $("publicLink").textContent=link;
-
  await loadForm();
  await loadCustomers();
 }
 
 async function logout(){
- if(db)await db.auth.signOut();
+ await db.auth.signOut();
  location.reload();
 }
 
-function addField(field){
- sections[0].fields.push(field||{
+function setInput(id,value){
+ $(id).value=value??"";
+}
+
+function getSettings(){
+ return {
+  subtitle:$("subtitle").value,
+  submitText:$("submitText").value,
+  loadingText:$("loadingText").value,
+  selectPlaceholder:$("selectPlaceholder").value,
+  answerPlaceholder:$("answerPlaceholder").value,
+  submittingText:$("submittingText").value,
+  successText:$("successText").value,
+  errorText:$("errorText").value,
+  connectionErrorText:$("connectionErrorText").value
+ };
+}
+
+function addSection(){
+ sections.push({id:newId(),title:"New section",fields:[]});
+ renderSections();
+}
+
+function addField(sectionIndex=0){
+ if(!sections.length)addSection();
+ sections[sectionIndex].fields.push({
   id:newId(),
-  label:"",
+  label:"New field",
   type:"text",
   placeholder:"",
   required:false,
   options:""
  });
- renderFields();
+ renderSections();
 }
 
-function renderFields(){
- const container=$("fields");
- container.replaceChildren();
+function moveSection(index,direction){
+ const target=index+direction;
+ if(target<0||target>=sections.length)return;
+ [sections[index],sections[target]]=[sections[target],sections[index]];
+ renderSections();
+}
 
- sections.forEach((section,sectionIndex)=>{
-  section.fields.forEach((field,fieldIndex)=>{
-   const box=document.createElement("div");
-   box.className="field";
+function moveField(sectionIndex,fieldIndex,direction){
+ const fields=sections[sectionIndex].fields;
+ const target=fieldIndex+direction;
+ if(target<0||target>=fields.length)return;
+ [fields[fieldIndex],fields[target]]=[fields[target],fields[fieldIndex]];
+ renderSections();
+}
 
-   const label=document.createElement("label");
-   label.textContent="Field name";
+function makeInput(value,placeholder,onChange){
+ const input=document.createElement("input");
+ input.value=value??"";
+ input.placeholder=placeholder||"";
+ input.addEventListener("input",()=>onChange(input.value));
+ return input;
+}
 
-   const name=document.createElement("input");
-   name.value=field.label||"";
-   name.placeholder="Example: WhatsApp";
-   name.addEventListener("input",()=>field.label=name.value);
-   box.append(label,name);
+function renderSections(){
+ const root=$("sections");
+ root.replaceChildren();
+
+ sections.forEach((section,si)=>{
+  if(!Array.isArray(section.fields))section.fields=[];
+
+  const box=document.createElement("div");
+  box.className="field";
+
+  const heading=document.createElement("h3");
+  heading.textContent="Section "+(si+1);
+  box.appendChild(heading);
+
+  const titleLabel=document.createElement("label");
+  titleLabel.textContent="Section title (customer sees this)";
+  box.appendChild(titleLabel);
+  box.appendChild(makeInput(section.title,"Section title",v=>section.title=v));
+
+  const sectionActions=document.createElement("div");
+  sectionActions.className="row";
+
+  const up=document.createElement("button");
+  up.textContent="Move section up";
+  up.disabled=si===0;
+  up.onclick=()=>moveSection(si,-1);
+
+  const down=document.createElement("button");
+  down.textContent="Move section down";
+  down.disabled=si===sections.length-1;
+  down.onclick=()=>moveSection(si,1);
+
+  const add=document.createElement("button");
+  add.textContent="+ Add field here";
+  add.onclick=()=>addField(si);
+
+  const remove=document.createElement("button");
+  remove.textContent="Delete section";
+  remove.className="danger";
+  remove.onclick=()=>{
+   if(!confirm("Delete this section and all its fields?"))return;
+   sections.splice(si,1);
+   renderSections();
+  };
+
+  sectionActions.append(up,down,add,remove);
+  box.appendChild(sectionActions);
+
+  section.fields.forEach((field,fi)=>{
+   const card=document.createElement("div");
+   card.className="field";
+
+   const fieldTitle=document.createElement("h3");
+   fieldTitle.textContent="Field "+(fi+1);
+   card.appendChild(fieldTitle);
+
+   const nameLabel=document.createElement("label");
+   nameLabel.textContent="Field name";
+   card.appendChild(nameLabel);
+   card.appendChild(makeInput(field.label,"Field name",v=>field.label=v));
 
    const typeLabel=document.createElement("label");
    typeLabel.textContent="Field type";
+   card.appendChild(typeLabel);
 
    const type=document.createElement("select");
-
    [
-    ["text","Text"],
-    ["email","Email"],
-    ["tel","Phone / WhatsApp"],
-    ["number","Number"],
-    ["date","Date"],
-    ["textarea","Long text"],
-    ["select","Options list"],
-    ["checkbox","Checkbox"]
-   ].forEach(([value,text])=>{
+    ["text","Text"],["email","Email"],["tel","Phone"],
+    ["number","Number"],["date","Date"],["textarea","Long text"],
+    ["select","Options list"],["checkbox","Checkbox"]
+   ].forEach(([value,label])=>{
     const option=document.createElement("option");
     option.value=value;
-    option.textContent=text;
+    option.textContent=label;
     type.appendChild(option);
    });
-
    type.value=field.type||"text";
-   type.addEventListener("change",()=>{
+   type.onchange=()=>{
     field.type=type.value;
-    renderFields();
-   });
-   box.append(typeLabel,type);
+    renderSections();
+   };
+   card.appendChild(type);
 
-   const placeholder=document.createElement("input");
-   placeholder.placeholder="Help text (optional)";
-   placeholder.value=field.placeholder||"";
-   placeholder.addEventListener("input",()=>field.placeholder=placeholder.value);
-   box.appendChild(placeholder);
+   const placeholderLabel=document.createElement("label");
+   placeholderLabel.textContent="Example or help text";
+   card.appendChild(placeholderLabel);
+   card.appendChild(makeInput(field.placeholder,"Example shown to customer",v=>field.placeholder=v));
 
    if(field.type==="select"){
-    const options=document.createElement("input");
-    options.placeholder="Options separated by commas";
-    options.value=field.options||"";
-    options.addEventListener("input",()=>field.options=options.value);
-    box.appendChild(options);
+    const optionsLabel=document.createElement("label");
+    optionsLabel.textContent="Options separated by commas";
+    card.appendChild(optionsLabel);
+    card.appendChild(makeInput(field.options,"Option 1, Option 2",v=>field.options=v));
    }
 
    const requiredLabel=document.createElement("label");
@@ -272,97 +354,110 @@ function renderFields(){
    required.type="checkbox";
    required.style.width="auto";
    required.checked=!!field.required;
-   required.addEventListener("change",()=>field.required=required.checked);
+   required.onchange=()=>field.required=required.checked;
    requiredLabel.append(required," Required field");
-   box.appendChild(requiredLabel);
+   card.appendChild(requiredLabel);
 
-   const remove=document.createElement("button");
-   remove.className="danger";
-   remove.textContent="Delete field";
-   remove.addEventListener("click",()=>{
-    section.fields.splice(fieldIndex,1);
-    renderFields();
-   });
-   box.appendChild(remove);
+   const actions=document.createElement("div");
+   actions.className="row";
 
-   container.appendChild(box);
+   const fieldUp=document.createElement("button");
+   fieldUp.textContent="Move up";
+   fieldUp.disabled=fi===0;
+   fieldUp.onclick=()=>moveField(si,fi,-1);
+
+   const fieldDown=document.createElement("button");
+   fieldDown.textContent="Move down";
+   fieldDown.disabled=fi===section.fields.length-1;
+   fieldDown.onclick=()=>moveField(si,fi,1);
+
+   const deleteField=document.createElement("button");
+   deleteField.textContent="Delete field";
+   deleteField.className="danger";
+   deleteField.onclick=()=>{
+    section.fields.splice(fi,1);
+    renderSections();
+   };
+
+   actions.append(fieldUp,fieldDown,deleteField);
+   card.appendChild(actions);
+   box.appendChild(card);
   });
+
+  root.appendChild(box);
  });
 }
 
 async function loadForm(){
- message("formMessage","Loading form...");
-
+ msg("formMessage","Loading...");
  try{
   const {data,error}=await db.from("form_builder")
-   .select("title,sections")
-   .eq("id",1)
-   .maybeSingle();
-
+   .select("title,sections").eq("id",1).maybeSingle();
   if(error)throw error;
 
+  let savedSettings={};
   if(data){
    $("formTitle").value=data.title||"EZ LUX ACCESSORIES";
-   sections=Array.isArray(data.sections)?data.sections:[];
-   if(!sections.length){
-    sections=[{title:"Customer Information",fields:[]}];
+
+   if(Array.isArray(data.sections)){
+    sections=data.sections;
+   }else{
+    sections=data.sections?.sections||[];
+    savedSettings=data.sections?.settings||{};
    }
   }else{
    $("formTitle").value="EZ LUX ACCESSORIES";
-   sections=[{title:"Customer Information",fields:[]}];
   }
 
-  renderFields();
-  message("formMessage","Form loaded.");
+  if(!sections.length){
+   sections=[{id:newId(),title:"Customer Information",fields:[]}];
+  }
 
- }catch(error){
-  message("formMessage","Loading error: "+error.message);
+  settings={...defaults,...savedSettings};
+  Object.keys(defaults).forEach(key=>setInput(key,settings[key]));
+  renderSections();
+  msg("formMessage","Form loaded.");
+ }catch(e){
+  msg("formMessage","Loading error: "+e.message);
  }
 }
 
 async function saveForm(){
  const button=$("saveForm");
  button.disabled=true;
- message("formMessage","Saving...");
-
+ msg("formMessage","Saving all changes...");
  try{
   const {data:userData,error:userError}=await db.auth.getUser();
   if(userError)throw userError;
-
   if(userData.user?.email?.toLowerCase()!==ADMIN_EMAIL){
    throw new Error("Administrator login required.");
   }
 
   const title=$("formTitle").value.trim();
-  if(!title)throw new Error("Enter a form title.");
-
-  if(!sections.some(section=>section.fields?.length)){
-   throw new Error("Add at least one field.");
-  }
+  if(!title)throw new Error("Enter the main title.");
 
   for(const section of sections){
    for(const field of section.fields){
-    if(!field.label?.trim()){
-     throw new Error("Every field needs a name.");
-    }
+    if(!field.label?.trim())throw new Error("Every field needs a name.");
     if(field.type==="select"&&!field.options?.trim()){
      throw new Error("Enter the options for each list.");
     }
    }
   }
 
-  const {error}=await db.from("form_builder").upsert({
-   id:1,
-   title:title,
+  const content={
+   settings:getSettings(),
    sections:sections
+  };
+
+  const {error}=await db.from("form_builder").upsert({
+   id:1,title,sections:content
   },{onConflict:"id"});
 
   if(error)throw error;
-
-  message("formMessage","Form saved successfully!");
-
- }catch(error){
-  message("formMessage","Could not save: "+error.message);
+  msg("formMessage","All form changes saved successfully!");
+ }catch(e){
+  msg("formMessage","Could not save: "+e.message);
  }finally{
   button.disabled=false;
  }
@@ -373,78 +468,49 @@ function readableValue(value){
  if(typeof value==="boolean")return value?"Yes":"No";
  if(Array.isArray(value))return value.map(readableValue).join(", ");
  if(typeof value==="object")return Object.entries(value)
-  .map(([key,val])=>key+": "+readableValue(val)).join(" | ");
+  .map(([k,v])=>k+": "+readableValue(v)).join(" | ");
  return String(value);
 }
 
 function displayCustomerData(data,container){
  if(!data||typeof data!=="object"||Array.isArray(data)){
-  const line=document.createElement("p");
-  line.textContent=readableValue(data);
-  container.appendChild(line);
+  container.textContent=readableValue(data);
   return;
  }
-
- const entries=Object.entries(data);
-
- if(!entries.length){
-  const empty=document.createElement("p");
-  empty.textContent="No customer details.";
-  container.appendChild(empty);
-  return;
- }
-
- entries.forEach(([key,value])=>{
+ Object.entries(data).forEach(([key,value])=>{
   const line=document.createElement("div");
   line.className="request-detail";
-
   const name=document.createElement("strong");
-  name.textContent=key.replace(/[_-]/g," ").replace(/\b\w/g,c=>c.toUpperCase());
-
+  name.textContent=key.replace(/[_-]/g," ");
   const content=document.createElement("span");
   content.textContent=readableValue(value);
-
   line.append(name,content);
   container.appendChild(line);
  });
 }
 
-async function updateCustomerStatus(customerId,newStatus,button){
+async function updateCustomerStatus(id,status,button){
  button.disabled=true;
- const originalText=button.textContent;
- button.textContent="Saving...";
-
  try{
   const {data,error}=await db.from("form_submissions")
-   .update({payment_status:newStatus})
-   .eq("id",customerId)
-   .select("id");
-
+   .update({payment_status:status}).eq("id",id).select("id");
   if(error)throw error;
-  if(!data||data.length===0){
-   throw new Error("No record was updated. Check the administrator update permission.");
-  }
-
+  if(!data?.length)throw new Error("No record was updated. Check administrator permissions.");
   await loadCustomers();
-
- }catch(error){
-  alert("Could not save decision: "+error.message);
+ }catch(e){
+  alert("Could not save decision: "+e.message);
   button.disabled=false;
-  button.textContent=originalText;
  }
 }
 
 async function loadCustomers(){
  const container=$("customers");
  container.textContent="Loading requests...";
-
  try{
   const {data,error}=await db.from("form_submissions")
    .select("id,form_data,payment_status,created_at")
    .order("created_at",{ascending:false});
-
   if(error)throw error;
-
   container.replaceChildren();
 
   if(!data?.length){
@@ -460,72 +526,57 @@ async function loadCustomers(){
    date.textContent="Submitted: "+new Date(customer.created_at).toLocaleString();
    box.appendChild(date);
 
-   const detailsTitle=document.createElement("h3");
-   detailsTitle.textContent="Customer information";
-   box.appendChild(detailsTitle);
-
    displayCustomerData(customer.form_data,box);
 
-   const currentStatus=customer.payment_status||"Pending";
-   const status=document.createElement("p");
-   status.className="status";
-   status.textContent="Status: "+currentStatus;
-   box.appendChild(status);
+   const status=customer.payment_status||"Pending";
+   const statusText=document.createElement("p");
+   statusText.className="status";
+   statusText.textContent="Status: "+status;
+   box.appendChild(statusText);
 
    const actions=document.createElement("div");
-   actions.className="request-actions";
+   actions.className="row";
 
    const accept=document.createElement("button");
-   accept.className="accept";
    accept.textContent="Accept";
-   accept.disabled=currentStatus==="Approved";
-   accept.addEventListener("click",()=>{
-    updateCustomerStatus(customer.id,"Approved",accept);
-   });
+   accept.disabled=status==="Approved";
+   accept.onclick=()=>updateCustomerStatus(customer.id,"Approved",accept);
 
    const reject=document.createElement("button");
-   reject.className="danger";
    reject.textContent="Reject";
-   reject.disabled=currentStatus==="Rejected";
-   reject.addEventListener("click",()=>{
-    updateCustomerStatus(customer.id,"Rejected",reject);
-   });
+   reject.className="danger";
+   reject.disabled=status==="Rejected";
+   reject.onclick=()=>updateCustomerStatus(customer.id,"Rejected",reject);
 
    actions.append(accept,reject);
    box.appendChild(actions);
    container.appendChild(box);
   });
-
- }catch(error){
-  container.textContent="Request loading error: "+error.message;
+ }catch(e){
+  container.textContent="Request loading error: "+e.message;
  }
 }
 
-$("loginButton").addEventListener("click",login);
-$("password").addEventListener("keydown",event=>{
- if(event.key==="Enter")login();
-});
-$("email").addEventListener("keydown",event=>{
- if(event.key==="Enter")login();
-});
-$("logout").addEventListener("click",logout);
-$("addField").addEventListener("click",()=>addField());
-$("saveForm").addEventListener("click",saveForm);
-$("refresh").addEventListener("click",loadCustomers);
+$("loginButton").onclick=login;
+$("password").onkeydown=e=>{if(e.key==="Enter")login()};
+$("email").onkeydown=e=>{if(e.key==="Enter")login()};
+$("logout").onclick=logout;
+$("addSection").onclick=addSection;
+$("addField").onclick=()=>addField(0);
+$("saveForm").onclick=saveForm;
+$("refresh").onclick=loadCustomers;
 
-$("copyLink").addEventListener("click",async()=>{
+$("copyLink").onclick=async()=>{
  const link=location.origin+"/";
  try{
   await navigator.clipboard.writeText(link);
   alert("Link copied.");
- }catch(error){
+ }catch(e){
   alert("Copy this link: "+link);
  }
-});
+};
 
-initialize().catch(error=>{
- message("loginMessage","Connection error: "+error.message);
-});
+initialize().catch(e=>msg("loginMessage","Connection error: "+e.message));
 </script>
 </body>
 </html>
