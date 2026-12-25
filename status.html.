@@ -1,0 +1,172 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Status | EZ LUX ACCESSORIES</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;padding:20px;
+ display:flex;align-items:center;justify-content:center;
+ background:#101114;color:#fff;font-family:Arial,sans-serif
+}
+.card{
+ width:100%;max-width:480px;padding:35px 24px;
+ text-align:center;background:#191a1f;
+ border:1px solid #383838;border-radius:15px
+}
+.logo{color:#d8bd83;font-size:25px;font-weight:bold}
+.icon{
+ width:76px;height:76px;margin:25px auto;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:50%;font-size:42px;font-weight:bold;
+ background:#292929;color:#d8bd83
+}
+h1{color:#d8bd83;font-size:27px}
+p{line-height:1.7;color:#ddd}
+button{
+ display:none;width:100%;padding:15px;margin-top:15px;
+ border:0;border-radius:8px;background:#c4a66a;
+ color:#111;font-size:15px;font-weight:bold;cursor:pointer
+}
+#statusText{min-height:55px}
+.small{font-size:12px;color:#999;margin-top:25px}
+</style>
+</head>
+<body>
+<div class="card">
+ <div class="logo">EZ LUX ACCESSORIES</div>
+ <div class="icon" id="statusIcon">✓</div>
+ <h1 id="statusTitle">Payment Received</h1>
+ <p id="statusText">
+  Your payment is being verified. Please allow up to 24 hours for payment verification.
+ </p>
+ <button id="whatsappButton"></button>
+ <p class="small" id="footerText">Please keep this page open to receive payment updates.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+
+const SUPABASE_URL="https://omjqzrwglrghuuvijoab.supabase.co";
+const SUPABASE_KEY="sb_publishable_ng1bamvm9oGEDXBx4Ouelg_1uc9VKd0";
+const WHATSAPP_NUMBER="14058971280";
+
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const token=new URLSearchParams(location.search).get("token");
+
+const $=id=>document.getElementById(id);
+
+let currentStatus="";
+let timer=null;
+
+function showPending(){
+ $("statusIcon").textContent="✓";
+ $("statusTitle").textContent="Payment Received";
+ $("statusText").textContent=
+  "Your payment is being verified. Please allow up to 24 hours for payment verification.";
+ $("whatsappButton").style.display="none";
+ $("footerText").textContent=
+  "Please keep this page open to receive payment updates.";
+}
+
+function showApproved(){
+ $("statusIcon").textContent="✓";
+ $("statusTitle").textContent="Payment Accepted";
+ $("statusText").textContent="Your order is on its way!";
+ $("whatsappButton").textContent="Share Confirmation via WhatsApp";
+ $("whatsappButton").style.display="block";
+ $("footerText").textContent="Thank you for choosing EZ LUX ACCESSORIES.";
+
+ $("whatsappButton").onclick=()=>{
+  const message=
+   "Hello! My payment for EZ LUX ACCESSORIES has been accepted. My order confirmation is available here: "+
+   location.href;
+
+  window.open(
+   "https://wa.me/"+WHATSAPP_NUMBER+"?text="+encodeURIComponent(message),
+   "_blank"
+  );
+ };
+}
+
+function showRejected(){
+ $("statusIcon").textContent="!";
+ $("statusTitle").textContent="Payment Rejected";
+ $("statusText").textContent=
+  "Your payment could not be verified. Please contact us on WhatsApp to resolve the issue and complete your payment.";
+ $("whatsappButton").textContent="Contact Us on WhatsApp";
+ $("whatsappButton").style.display="block";
+ $("footerText").textContent="Our team is ready to help you.";
+
+ $("whatsappButton").onclick=()=>{
+  const message=
+   "Hello EZ LUX ACCESSORIES. My payment was rejected. I would like assistance with my order.";
+
+  window.open(
+   "https://wa.me/"+WHATSAPP_NUMBER+"?text="+encodeURIComponent(message),
+   "_blank"
+  );
+ };
+}
+
+async function checkPaymentStatus(){
+ try{
+  const {data,error}=await db.rpc(
+   "ezlux_get_payment_status",
+   {p_token:token}
+  );
+
+  if(error)throw error;
+
+  if(!data||data.length===0){
+   $("statusTitle").textContent="Order Not Found";
+   $("statusText").textContent=
+    "We could not find this order. Please contact our support team.";
+   clearInterval(timer);
+   return;
+  }
+
+  const status=String(data[0].payment_status||"").toLowerCase();
+
+  if(status===currentStatus)return;
+  currentStatus=status;
+
+  if(status==="pending"){
+   showPending();
+  }else if(status==="approved"){
+   showApproved();
+   clearInterval(timer);
+  }else if(status==="rejected"){
+   showRejected();
+   clearInterval(timer);
+  }else{
+   $("statusTitle").textContent="Status Unavailable";
+   $("statusText").textContent=
+    "Please contact our support team for assistance.";
+   clearInterval(timer);
+  }
+
+ }catch(error){
+  $("statusTitle").textContent="Connection Error";
+  $("statusText").textContent=
+   "We could not check your payment status. Please refresh this page and try again.";
+  console.error(error);
+ }
+}
+
+if(!token){
+ $("statusTitle").textContent="Invalid Order";
+ $("statusText").textContent=
+  "This confirmation link is incomplete. Please contact our support team.";
+}else{
+ showPending();
+ timer=setInterval(checkPaymentStatus,5000);
+ checkPaymentStatus();
+}
+</script>
+</body>
+</html>
