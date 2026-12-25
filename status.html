@@ -4,47 +4,124 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Payment Status | EZ LUX ACCESSORIES</title>
+<title>Order Tracking | EZ LUX ACCESSORIES</title>
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;min-height:100vh;padding:20px;
+ margin:0;min-height:100vh;padding:22px;
  display:flex;align-items:center;justify-content:center;
- background:#101114;color:#fff;font-family:Arial,sans-serif
+ background:#fff;color:#171717;
+ font-family:Arial,Helvetica,sans-serif
 }
 .card{
- width:100%;max-width:480px;padding:35px 24px;
- text-align:center;background:#191a1f;
- border:1px solid #383838;border-radius:15px
+ width:100%;max-width:490px;padding:35px 25px;
+ text-align:center;background:#fff;
+ border:1px solid #e9e4d9;border-radius:18px;
+ box-shadow:0 12px 45px rgba(0,0,0,.09)
 }
-.logo{color:#d8bd83;font-size:25px;font-weight:bold}
+.brand{
+ font-size:23px;font-weight:800;letter-spacing:2px;
+ color:#171717
+}
+.brand span{color:#b18a43}
+.tagline{
+ margin-top:7px;font-size:10px;letter-spacing:3px;
+ color:#a1844e
+}
+.line{
+ height:1px;background:#e8dfcf;margin:24px 0
+}
 .icon{
- width:76px;height:76px;margin:25px auto;
+ width:78px;height:78px;margin:0 auto 22px;
  display:flex;align-items:center;justify-content:center;
- border-radius:50%;font-size:42px;font-weight:bold;
- background:#292929;color:#d8bd83
+ border-radius:50%;font-size:37px;font-weight:bold;
+ background:#f8f4eb;color:#b18a43;
+ border:1px solid #eadfc9
 }
-h1{color:#d8bd83;font-size:27px}
-p{line-height:1.7;color:#ddd}
+h1{font-size:27px;margin:0 0 13px;color:#171717}
+p{line-height:1.7;color:#555;font-size:15px}
+#statusText{min-height:55px;margin:0 auto 20px}
+.progress{
+ display:flex;align-items:center;justify-content:center;
+ gap:8px;margin:24px 0
+}
+.dot{
+ width:10px;height:10px;border-radius:50%;
+ background:#ddd
+}
+.dot.active{background:#b18a43}
+.track{
+ height:2px;width:48px;background:#e5e0d7
+}
 button{
- display:none;width:100%;padding:15px;margin-top:15px;
- border:0;border-radius:8px;background:#c4a66a;
- color:#111;font-size:15px;font-weight:bold;cursor:pointer
+ display:none;width:100%;padding:15px;margin-top:12px;
+ border:0;border-radius:9px;background:#b18a43;
+ color:#fff;font-size:14px;font-weight:bold;
+ letter-spacing:.4px;cursor:pointer;
+ transition:.2s
 }
-#statusText{min-height:55px}
-.small{font-size:12px;color:#999;margin-top:25px}
+button:hover{background:#927034}
+.secondary{
+ background:#fff;color:#8a6a32;
+ border:1px solid #b18a43
+}
+.secondary:hover{background:#faf6ed}
+.error{color:#c62828!important}
+.error-icon{
+ background:#fff0f0!important;
+ border-color:#f1cccc!important;
+ color:#c62828!important
+}
+.success-icon{
+ background:#edf8f0!important;
+ border-color:#cce8d2!important;
+ color:#258344!important
+}
+.small{
+ font-size:11px;color:#999;margin-top:25px;
+ letter-spacing:.3px
+}
+.footer{
+ font-size:12px;color:#888;margin-top:8px
+}
+@media(max-width:420px){
+ .card{padding:28px 19px}
+ h1{font-size:24px}
+}
 </style>
 </head>
 <body>
 <div class="card">
- <div class="logo">EZ LUX ACCESSORIES</div>
+ <div class="brand">EZ LUX <span>ACCESSORIES</span></div>
+ <div class="tagline">PREMIUM SHOPPING EXPERIENCE</div>
+
+ <div class="line"></div>
+
  <div class="icon" id="statusIcon">✓</div>
+
  <h1 id="statusTitle">Payment Received</h1>
+
  <p id="statusText">
   Your payment is being verified. Please allow up to 24 hours for payment verification.
  </p>
+
+ <div class="progress" id="progress">
+  <div class="dot active"></div>
+  <div class="track"></div>
+  <div class="dot"></div>
+  <div class="track"></div>
+  <div class="dot"></div>
+ </div>
+
  <button id="whatsappButton"></button>
- <p class="small" id="footerText">Please keep this page open to receive payment updates.</p>
+ <button id="copyButton" class="secondary">Copy Tracking Link</button>
+
+ <div class="line"></div>
+
+ <div class="footer" id="footerText">
+  Your order information is securely protected.
+ </div>
+ <div class="small">THANK YOU FOR CHOOSING EZ LUX ACCESSORIES</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -59,59 +136,117 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const token=new URLSearchParams(location.search).get("token");
 
 const $=id=>document.getElementById(id);
-
 let currentStatus="";
 let timer=null;
 
+function getTrackingLink(){
+ return location.origin+location.pathname+
+ "?token="+encodeURIComponent(token);
+}
+
+function openWhatsApp(message){
+ window.open(
+  "https://wa.me/"+WHATSAPP_NUMBER+
+  "?text="+encodeURIComponent(message),
+  "_blank"
+ );
+}
+
+function setProgress(step){
+ const dots=$("progress").querySelectorAll(".dot");
+ dots.forEach((dot,index)=>{
+  dot.classList.toggle("active",index<step);
+ });
+}
+
+function hideButtons(){
+ $("whatsappButton").style.display="none";
+ $("copyButton").style.display="none";
+}
+
 function showPending(){
+ $("statusIcon").className="icon";
  $("statusIcon").textContent="✓";
  $("statusTitle").textContent="Payment Received";
+ $("statusTitle").className="";
+ $("statusText").className="";
  $("statusText").textContent=
   "Your payment is being verified. Please allow up to 24 hours for payment verification.";
- $("whatsappButton").style.display="none";
  $("footerText").textContent=
   "Please keep this page open to receive payment updates.";
+ setProgress(2);
+ hideButtons();
 }
 
 function showApproved(){
+ $("statusIcon").className="icon success-icon";
  $("statusIcon").textContent="✓";
  $("statusTitle").textContent="Payment Accepted";
- $("statusText").textContent="Your order is on its way!";
- $("whatsappButton").textContent="Share Confirmation via WhatsApp";
- $("whatsappButton").style.display="block";
- $("footerText").textContent="Thank you for choosing EZ LUX ACCESSORIES.";
+ $("statusTitle").className="";
+ $("statusText").className="";
+ $("statusText").textContent=
+  "Your payment has been successfully verified. Your order is on its way!";
+ $("footerText").textContent=
+  "Thank you for choosing EZ LUX ACCESSORIES.";
+ setProgress(3);
 
- $("whatsappButton").onclick=()=>{
-  const message=
+ const whatsapp=$("whatsappButton");
+ whatsapp.textContent="Share Confirmation via WhatsApp";
+ whatsapp.style.display="block";
+ whatsapp.onclick=()=>{
+  openWhatsApp(
    "Hello! My payment for EZ LUX ACCESSORIES has been accepted. My order confirmation is available here: "+
-   location.href;
-
-  window.open(
-   "https://wa.me/"+WHATSAPP_NUMBER+"?text="+encodeURIComponent(message),
-   "_blank"
+   getTrackingLink()
   );
  };
+
+ $("copyButton").style.display="block";
 }
 
 function showRejected(){
+ $("statusIcon").className="icon error-icon";
  $("statusIcon").textContent="!";
  $("statusTitle").textContent="Payment Rejected";
+ $("statusTitle").className="error";
+ $("statusText").className="error";
  $("statusText").textContent=
   "Your payment could not be verified. Please contact us on WhatsApp to resolve the issue and complete your payment.";
- $("whatsappButton").textContent="Contact Us on WhatsApp";
- $("whatsappButton").style.display="block";
- $("footerText").textContent="Our team is ready to help you.";
+ $("footerText").textContent=
+  "Our customer support team is ready to help you.";
+ setProgress(1);
 
- $("whatsappButton").onclick=()=>{
-  const message=
-   "Hello EZ LUX ACCESSORIES. My payment was rejected. I would like assistance with my order.";
-
-  window.open(
-   "https://wa.me/"+WHATSAPP_NUMBER+"?text="+encodeURIComponent(message),
-   "_blank"
+ const whatsapp=$("whatsappButton");
+ whatsapp.textContent="Contact Us on WhatsApp";
+ whatsapp.style.display="block";
+ whatsapp.onclick=()=>{
+  openWhatsApp(
+   "Hello EZ LUX ACCESSORIES. My payment was rejected. I would like assistance with my order."
   );
  };
 }
+
+function showError(title,message){
+ $("statusIcon").className="icon error-icon";
+ $("statusIcon").textContent="!";
+ $("statusTitle").textContent=title;
+ $("statusTitle").className="error";
+ $("statusText").textContent=message;
+ $("statusText").className="error";
+ $("footerText").textContent="Please contact our support team if you need assistance.";
+ hideButtons();
+}
+
+$("copyButton").onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText(getTrackingLink());
+  $("copyButton").textContent="Link Copied Successfully!";
+  setTimeout(()=>{
+   $("copyButton").textContent="Copy Tracking Link";
+  },2500);
+ }catch(error){
+  $("copyButton").textContent="Unable to Copy Link";
+ }
+};
 
 async function checkPaymentStatus(){
  try{
@@ -123,9 +258,10 @@ async function checkPaymentStatus(){
   if(error)throw error;
 
   if(!data||data.length===0){
-   $("statusTitle").textContent="Order Not Found";
-   $("statusText").textContent=
-    "We could not find this order. Please contact our support team.";
+   showError(
+    "Order Not Found",
+    "We could not find this order. Please check your confirmation link or contact our support team."
+   );
    clearInterval(timer);
    return;
   }
@@ -144,28 +280,31 @@ async function checkPaymentStatus(){
    showRejected();
    clearInterval(timer);
   }else{
-   $("statusTitle").textContent="Status Unavailable";
-   $("statusText").textContent=
-    "Please contact our support team for assistance.";
+   showError(
+    "Status Unavailable",
+    "Your order status is currently unavailable. Please contact our support team."
+   );
    clearInterval(timer);
   }
 
  }catch(error){
-  $("statusTitle").textContent="Connection Error";
-  $("statusText").textContent=
-   "We could not check your payment status. Please refresh this page and try again.";
   console.error(error);
+  showError(
+   "Connection Error",
+   "We could not check your payment status. Please refresh this page and try again."
+  );
  }
 }
 
 if(!token){
- $("statusTitle").textContent="Invalid Order";
- $("statusText").textContent=
-  "This confirmation link is incomplete. Please contact our support team.";
+ showError(
+  "Invalid Order",
+  "This confirmation link is incomplete. Please contact our support team."
+ );
 }else{
  showPending();
- timer=setInterval(checkPaymentStatus,5000);
  checkPaymentStatus();
+ timer=setInterval(checkPaymentStatus,5000);
 }
 </script>
 </body>
